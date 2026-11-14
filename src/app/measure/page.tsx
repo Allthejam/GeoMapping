@@ -331,8 +331,8 @@ export default function MeasurePage() {
     if (!mapContainerRef.current) return;
     try {
       const dataUrl = await toPng(mapContainerRef.current, { 
-        quality: 0.9, 
-        pixelRatio: 1.5,
+        quality: 0.95, 
+        pixelRatio: 2,
         fontEmbedCSS: '', 
         filter: (node: HTMLElement) => {
           if (node.tagName === 'SCRIPT') return false;

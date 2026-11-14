@@ -42,6 +42,35 @@
   position: relative;
 }
 
+/* --- ERADICATE TILE SEAMS & GRID LINES IN LEAFLET MAPS & SNAPSHOTS --- */
+.leaflet-container {
+  background: #0f172a !important;
+}
+
+.leaflet-tile {
+  /* Prevent subpixel gaps, squares, and horizontal hairline seams */
+  image-rendering: -webkit-optimize-contrast !important;
+  image-rendering: crisp-edges !important;
+  outline: 1px solid transparent !important;
+  /* Overlap neighboring tiles by 0.5px to eliminate hairline seams */
+  margin-top: -0.5px !important;
+  margin-left: -0.5px !important;
+  padding-right: 1px !important;
+  padding-bottom: 1px !important;
+  -webkit-backface-visibility: hidden !important;
+  backface-visibility: hidden !important;
+}
+
+.leaflet-tile-container {
+  contain: paint !important;
+  will-change: transform !important;
+}
+
+.leaflet-image-layer,
+.leaflet-layer {
+  shape-rendering: geometricPrecision !important;
+}
+
 /* --- PROFESSIONAL ISO 216 A4 PAGINATION --- */
 .a4-page {
   width: 210mm;

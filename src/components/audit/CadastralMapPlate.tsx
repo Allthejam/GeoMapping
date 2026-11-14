@@ -275,8 +275,8 @@ export function CadastralMapPlate({
   return (
     <div className={cn("relative w-full rounded-2xl border-2 border-black overflow-hidden bg-slate-950 shadow-md select-none group", aspectRatio, className)}>
       
-      {/* 1. SATELLITE TILE BACKGROUND LAYER */}
-      <div className="absolute inset-0 z-0 pointer-events-none overflow-hidden opacity-90 transition-opacity duration-700">
+      {/* 1. SATELLITE TILE BACKGROUND LAYER (Seamless) */}
+      <div className="absolute inset-0 z-0 pointer-events-none overflow-hidden opacity-95 transition-opacity duration-700">
         {satelliteTiles.map((tile) => (
           <img
             key={tile.key}
@@ -287,37 +287,22 @@ export function CadastralMapPlate({
             style={{
               left: `${tile.leftPercent}%`,
               top: `${tile.topPercent}%`,
-              width: `${tile.widthPercent}%`,
-              height: `${tile.heightPercent}%`,
+              width: `calc(${tile.widthPercent}% + 0.5px)`,
+              height: `calc(${tile.heightPercent}% + 0.5px)`,
+              imageRendering: "-webkit-optimize-contrast",
             }}
             onLoad={() => setTilesLoaded(true)}
           />
         ))}
-
-        {/* Topographic Crosshatch Grid Overlay */}
-        <div 
-          className="absolute inset-0 bg-[radial-gradient(#ffffff15_1px,transparent_1px)] [background-size:24px_24px] pointer-events-none"
-        />
       </div>
 
-      {/* 2. CADASTRAL VECTOR SVG LAYER (Outer & Internal Areas) */}
+      {/* 2. CADASTRAL VECTOR SVG LAYER (Outer & Internal Areas - Clean Fills) */}
       <svg
         viewBox={`0 0 ${svgWidth} ${svgHeight}`}
         className="absolute inset-0 w-full h-full z-10 pointer-events-none"
         preserveAspectRatio="none"
       >
         <defs>
-          {/* Obstacle / Exclusion Red Diagonal Stripe Hatch Pattern */}
-          <pattern id="obstacleHatch" width="10" height="10" patternTransform="rotate(45 0 0)" patternUnits="userSpaceOnUse">
-            <line x1="0" y1="0" x2="0" y2="10" stroke="#dc2626" strokeWidth="2.5" strokeOpacity="0.85" />
-            <rect width="10" height="10" fill="#ef4444" fillOpacity="0.25" />
-          </pattern>
-
-          {/* Outer Perimeter Boundary Hatch */}
-          <pattern id="perimeterHatch" width="16" height="16" patternUnits="userSpaceOnUse">
-            <path d="M 0 16 L 16 0 M 0 0 L 16 16" fill="none" stroke="#ffffff" strokeWidth="0.8" strokeOpacity="0.2" />
-          </pattern>
-
           {/* Glow filter for highlighted lines */}
           <filter id="vectorGlow" x="-20%" y="-20%" width="140%" height="140%">
             <feGaussianBlur stdDeviation="3" result="blur" />
@@ -331,7 +316,7 @@ export function CadastralMapPlate({
             {/* White halo line for outer perimeter high-contrast visibility */}
             <polygon
               points={p.svgPoints}
-              fill="url(#perimeterHatch)"
+              fill="rgba(15, 23, 42, 0.12)"
               stroke="#ffffff"
               strokeWidth="5"
               strokeLinejoin="round"
@@ -340,7 +325,7 @@ export function CadastralMapPlate({
             {/* Solid Slate / Dark Outer Boundary line */}
             <polygon
               points={p.svgPoints}
-              fill="rgba(15, 23, 42, 0.25)"
+              fill="none"
               stroke="#0f172a"
               strokeWidth="3.5"
               strokeDasharray="6 3"
@@ -435,10 +420,10 @@ export function CadastralMapPlate({
         {/* LAYER C: INTERNAL OBSTACLES & EXCLUSIONS (Ponds, Buildings, Conservation) */}
         {obstaclePolygons.map((p, idx) => (
           <g key={`obstacle-${p.id || idx}`}>
-            {/* Obstacle Striped Fill & Red Border */}
+            {/* Obstacle Clean Translucent Fill & Red Border */}
             <polygon
               points={p.svgPoints}
-              fill="url(#obstacleHatch)"
+              fill="rgba(239, 68, 68, 0.35)"
               stroke="#dc2626"
               strokeWidth="2.5"
               strokeDasharray="4 3"
