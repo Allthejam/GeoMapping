@@ -195,7 +195,7 @@ export function FlipBookViewer({ children, onPageChange, className }: FlipBookVi
           {children.map((pageContent, idx) => (
             <div 
               key={idx} 
-              className="flip-page bg-white text-black p-6 md:p-8 flex flex-col justify-between overflow-y-auto box-border"
+              className="flip-page bg-white text-black p-6 md:p-8 flex flex-col justify-between overflow-hidden box-border"
               style={{
                 width: '100%',
                 height: '100%',

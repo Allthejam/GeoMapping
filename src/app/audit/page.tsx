@@ -274,18 +274,35 @@ export default function EstateAuditPage() {
             <h1 className="text-4xl font-black tracking-tight font-headline uppercase text-primary">Portfolio Master Audit</h1>
             <p className="text-muted-foreground font-medium max-w-xl">Aggregate and characterize entire estate portfolios across multiple global holdings.</p>
           </div>
-          <div className="flex items-center gap-2">
+          <div className="flex items-center gap-2 flex-wrap">
             <FlipbookHelpDialog />
             <Button variant="outline" className="rounded-xl font-bold h-12" onClick={deselectAll} disabled={selectedProjectNames.length === 0}>
                <RotateCcw className="h-4 w-4 mr-2" /> Reset selection
             </Button>
             <Button 
-              variant={showReportPreview ? "default" : "outline"} 
-              className="rounded-xl font-black uppercase tracking-widest text-[10px] h-12 px-8 shadow-xl gap-2 bg-primary text-white hover:bg-primary/90"
+              className="rounded-xl font-black uppercase tracking-widest text-[10px] h-12 px-7 shadow-xl gap-2 bg-primary text-white hover:bg-primary/90"
               disabled={selectedProjectNames.length === 0}
-              onClick={() => setShowReportPreview(!showReportPreview)}
+              onClick={() => {
+                setViewFormat('flipbook');
+                setShowReportPreview(true);
+              }}
             >
-              <Layout className="h-4 w-4" /> {showReportPreview ? "Edit Structure" : "Generate Professional Report"}
+              <BookOpen className="h-4 w-4" /> 3D Flipbook ({estateSummary.totalComponents} Parcels)
+            </Button>
+            <Button 
+              variant={showReportPreview && viewFormat === 'a4' ? "default" : "outline"} 
+              className="rounded-xl font-black uppercase tracking-widest text-[10px] h-12 px-6 shadow-md gap-2"
+              disabled={selectedProjectNames.length === 0}
+              onClick={() => {
+                if (!showReportPreview) {
+                  setViewFormat('a4');
+                  setShowReportPreview(true);
+                } else {
+                  setShowReportPreview(false);
+                }
+              }}
+            >
+              <FileText className="h-4 w-4" /> {showReportPreview ? "Edit Structure" : "A4 Print View"}
             </Button>
           </div>
         </div>
@@ -311,6 +328,29 @@ export default function EstateAuditPage() {
                       <span className="text-primary">{estateSummary.efficiency.toFixed(1)}%</span>
                     </div>
                     <Progress value={estateSummary.efficiency} className="h-3 bg-white/10" />
+                  </div>
+                  <div className="pt-2 flex items-center gap-3 flex-wrap">
+                    <Button 
+                      className="h-11 px-6 rounded-xl font-black uppercase tracking-widest text-[10px] bg-primary text-white hover:bg-primary/90 shadow-xl shadow-primary/20 gap-2"
+                      disabled={selectedProjectNames.length === 0}
+                      onClick={() => {
+                        setViewFormat('flipbook');
+                        setShowReportPreview(true);
+                      }}
+                    >
+                      <BookOpen className="h-3.5 w-3.5" /> Launch 3D Portfolio Flipbook
+                    </Button>
+                    <Button 
+                      variant="outline"
+                      className="h-11 px-5 rounded-xl font-black uppercase tracking-widest text-[10px] bg-white/10 hover:bg-white/20 border-white/20 text-white gap-2"
+                      disabled={selectedProjectNames.length === 0}
+                      onClick={() => {
+                        setViewFormat('a4');
+                        setShowReportPreview(true);
+                      }}
+                    >
+                      <FileText className="h-3.5 w-3.5" /> A4 Dossier View
+                    </Button>
                   </div>
                 </div>
                 <div className="grid grid-cols-1 sm:grid-cols-2 gap-4">
