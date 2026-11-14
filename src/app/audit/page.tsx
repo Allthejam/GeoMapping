@@ -192,7 +192,27 @@ export default function EstateAuditPage() {
           siteCount: estateSummary.count,
           totalComponents: estateSummary.totalComponents
         },
-        projectNames: selectedProjectNames
+        projectNames: selectedProjectNames,
+        holdings: selectedProjects.map(p => ({
+          name: p.name,
+          gross: p.gross,
+          net: p.net,
+          working: p.working,
+          obstacle: p.obstacle,
+          efficiency: p.efficiency,
+          items: p.items.map(i => ({
+            id: i.id || "",
+            title: i.title || "",
+            siteName: i.siteName || p.name,
+            role: i.role || "working",
+            classification: i.classification || "Arable",
+            value: i.value || 0,
+            type: i.type || "area",
+            boundaryColor: i.boundaryColor || "#2D5BFF",
+            coords: i.coords || [],
+            description: i.description || ""
+          }))
+        }))
       };
       
       await addDoc(collection(db, "users", user.uid, "siteReports"), reportData);

@@ -120,6 +120,13 @@ export default function ArchivedReportDetailPage() {
 
   // Synthesize Summary object for the Flipbook / A4 book
   const estateSummary = useMemo(() => {
+    // Prefer self-contained holdings archived with the report, or fall back to reconstructed projectGroups
+    const finalItems = (report?.holdings && Array.isArray(report.holdings) && report.holdings.length > 0)
+      ? report.holdings
+      : projectGroups
+
+    const totalComps = finalItems.reduce((acc: number, h: any) => acc + (h.items?.length || 0), 0)
+
     if (!report?.auditData) {
       return {
         gross: 0,
@@ -127,9 +134,9 @@ export default function ArchivedReportDetailPage() {
         working: 0,
         obstacle: 0,
         efficiency: 0,
-        count: 1,
-        totalComponents: matchingMeasurements.length || 1,
-        items: projectGroups
+        count: finalItems.length || 1,
+        totalComponents: totalComps || matchingMeasurements.length || 1,
+        items: finalItems
       }
     }
     return {
@@ -138,9 +145,9 @@ export default function ArchivedReportDetailPage() {
       working: report.auditData.working || 0,
       obstacle: report.auditData.obstacle || 0,
       efficiency: report.auditData.efficiency || 0,
-      count: report.auditData.siteCount || projectGroups.length || 1,
-      totalComponents: report.auditData.totalComponents || matchingMeasurements.length || 1,
-      items: projectGroups
+      count: report.auditData.siteCount || finalItems.length || 1,
+      totalComponents: report.auditData.totalComponents || totalComps || matchingMeasurements.length || 1,
+      items: finalItems
     }
   }, [report, matchingMeasurements, projectGroups])
 

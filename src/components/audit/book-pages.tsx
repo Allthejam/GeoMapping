@@ -22,6 +22,7 @@ import { Badge } from '@/components/ui/badge';
 import { formatArea, formatDistance, Coordinate } from '@/lib/measure-utils';
 import { cn } from '@/lib/utils';
 import { EstateBookReportProps } from './EstateBookReport';
+import { CadastralMapPlate } from './CadastralMapPlate';
 
 /**
  * Returns an array of standalone page elements representing the entire dossier.
@@ -289,11 +290,12 @@ export function getEstateBookPages({
               <img src={holdingMapSnapshots[holding.name]} alt={holding.name} className="w-full h-full object-cover" />
             </div>
           ) : (
-            <div className="bg-gray-50 border-2 border-dashed border-gray-200 rounded-xl p-6 text-center space-y-1">
-              <MapPin className="h-6 w-6 text-primary mx-auto opacity-40" />
-              <p className="text-[11px] font-black uppercase tracking-wider text-gray-600">Sector Survey Plate</p>
-              <p className="text-[9px] text-gray-400">All geometries derived from high-precision field GPS vertices.</p>
-            </div>
+            <CadastralMapPlate 
+              items={holding.items} 
+              holdingName={holding.name} 
+              unit={unit} 
+              className="max-h-[250px]"
+            />
           )}
 
           <div className="border border-black/10 rounded-xl overflow-hidden">
@@ -375,10 +377,21 @@ export function getEstateBookPages({
               </div>
             </div>
 
-            {parcel.fieldPhotoUrl && (
+            {parcel.fieldPhotoUrl ? (
               <div className="w-full aspect-[21/9] max-h-[160px] rounded-xl overflow-hidden border border-black/10">
                 <img src={parcel.fieldPhotoUrl} alt={parcel.title} className="w-full h-full object-cover" />
               </div>
+            ) : (
+              <CadastralMapPlate 
+                items={holding.items} 
+                highlightParcelId={parcel.id} 
+                holdingName={holding.name} 
+                unit={unit} 
+                title={`${parcel.title || 'Field Parcel'} In Context`}
+                subtitle={`${parcel.role ? parcel.role.toUpperCase() : 'WORKING'} • ${formatArea(parcel.value, unit)}`}
+                className="max-h-[175px] aspect-[21/9]"
+                showLegend={false}
+              />
             )}
 
             <div className="grid grid-cols-2 gap-4">

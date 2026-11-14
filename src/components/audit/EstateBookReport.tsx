@@ -21,6 +21,7 @@ import {
 import { Badge } from '@/components/ui/badge';
 import { formatArea, formatDistance, Coordinate } from '@/lib/measure-utils';
 import { cn } from '@/lib/utils';
+import { CadastralMapPlate } from './CadastralMapPlate';
 
 export interface EstateBookReportProps {
   title: string;
@@ -392,7 +393,7 @@ export function EstateBookReport({
                   </div>
                 </div>
 
-                {/* Satellite Imagery Plate if available */}
+                {/* Satellite & Vector Cadastral Survey Plate */}
                 {holdingSnapshot ? (
                   <div className="space-y-2">
                     <p className="text-[10px] font-black uppercase tracking-widest text-gray-500 flex items-center gap-1.5">
@@ -403,12 +404,16 @@ export function EstateBookReport({
                     </div>
                   </div>
                 ) : (
-                  <div className="bg-gray-50 border-2 border-dashed border-gray-200 rounded-2xl p-8 text-center space-y-2">
-                    <MapPin className="h-8 w-8 text-primary mx-auto opacity-40" />
-                    <p className="text-xs font-black uppercase tracking-wider text-gray-600">Satellite Aerial Survey Plate</p>
-                    <p className="text-[10px] text-gray-400 max-w-sm mx-auto">
-                      All parcel geometries are compiled from High-Accuracy GPS vertex recordings on WGS-84 reference ellipsoid.
+                  <div className="space-y-2">
+                    <p className="text-[10px] font-black uppercase tracking-widest text-gray-500 flex items-center gap-1.5">
+                      <Layers className="h-3.5 w-3.5 text-primary" /> Cadastral Survey Map (Outer Perimeter & Internal Working / Obstacle Areas)
                     </p>
+                    <CadastralMapPlate
+                      items={holding.items}
+                      holdingName={holding.name}
+                      unit={unit}
+                      className="max-h-[320px]"
+                    />
                   </div>
                 )}
 
@@ -520,8 +525,8 @@ export function EstateBookReport({
                       </div>
                     </div>
 
-                    {/* Field Photo Plate if technician captured one */}
-                    {parcel.fieldPhotoUrl && (
+                    {/* Field Photo Plate or Cadastral Survey Map Plate */}
+                    {parcel.fieldPhotoUrl ? (
                       <div className="space-y-2">
                         <p className="text-[10px] font-black uppercase tracking-widest text-gray-500 flex items-center gap-1.5">
                           <ImageIcon className="h-3.5 w-3.5 text-primary" /> On-Site Technician Field Photo
@@ -529,6 +534,22 @@ export function EstateBookReport({
                         <div className="w-full aspect-[21/9] max-h-[220px] rounded-xl overflow-hidden border border-black/10">
                           <img src={parcel.fieldPhotoUrl} alt={`${parcel.title} Field Capture`} className="w-full h-full object-cover" />
                         </div>
+                      </div>
+                    ) : (
+                      <div className="space-y-2">
+                        <p className="text-[10px] font-black uppercase tracking-widest text-gray-500 flex items-center gap-1.5">
+                          <Layers className="h-3.5 w-3.5 text-primary" /> Parcel Cadastral Context Map
+                        </p>
+                        <CadastralMapPlate
+                          items={holding.items}
+                          highlightParcelId={parcel.id}
+                          holdingName={holding.name}
+                          unit={unit}
+                          title={`${parcel.title || 'Field Parcel'} In Context`}
+                          subtitle={`${parcel.role ? parcel.role.toUpperCase() : 'WORKING'} • ${formatArea(parcel.value, unit)}`}
+                          className="max-h-[220px] aspect-[21/9]"
+                          showLegend={false}
+                        />
                       </div>
                     )}
 
