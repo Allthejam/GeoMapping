@@ -459,9 +459,9 @@ export default function HistoryPage() {
                               <DropdownMenuContent align="end" className="w-60 rounded-2xl p-2.5 shadow-2xl border">
                                 <DropdownMenuItem 
                                   className="rounded-xl h-11 font-bold" 
-                                  onClick={() => {
+                                  onSelect={() => {
                                     setEditingItem(item);
-                                    setIsEditDialogOpen(true);
+                                    setTimeout(() => setIsEditDialogOpen(true), 60);
                                   }}
                                 >
                                   <Pencil className="h-4 w-4 mr-2 text-primary" /> Edit Area & Link
@@ -469,9 +469,9 @@ export default function HistoryPage() {
                                 
                                 <DropdownMenuItem 
                                   className="rounded-xl h-11 font-bold" 
-                                  onClick={() => {
+                                  onSelect={() => {
                                     setSelectedItemIds([item.id]);
-                                    setIsLinkDialogOpen(true);
+                                    setTimeout(() => setIsLinkDialogOpen(true), 60);
                                   }}
                                 >
                                   <LinkIcon className="h-4 w-4 mr-2 text-primary" /> Link with Other Areas...
@@ -483,7 +483,12 @@ export default function HistoryPage() {
                                   <Link href={`/history/${item.id}`}><Eye className="h-4 w-4 mr-2" /> View Full Audit</Link>
                                 </DropdownMenuItem>
                                 
-                                <DropdownMenuItem className="rounded-xl h-11 font-bold" onClick={() => openAssignGroup(item)}>
+                                <DropdownMenuItem 
+                                  className="rounded-xl h-11 font-bold" 
+                                  onSelect={() => {
+                                    setTimeout(() => openAssignGroup(item), 60);
+                                  }}
+                                >
                                   <FolderInput className="h-4 w-4 mr-2" /> Assign Site
                                 </DropdownMenuItem>
                                 

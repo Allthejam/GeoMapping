@@ -107,6 +107,8 @@ export function AreaEditDialog({
       setColor(item.boundaryColor || (item.role === 'perimeter' ? '#000000' : item.role === 'obstacle' ? '#dc2626' : '#16a34a'))
       setDescription(item.description || "")
       setIsCustomGroup(Boolean(item.fieldGroup && !existingFieldGroups.includes(item.fieldGroup)))
+    } else if (!open) {
+      document.body.style.pointerEvents = ""
     }
   }, [item, open, existingFieldGroups])
 

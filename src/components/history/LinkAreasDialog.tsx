@@ -96,6 +96,9 @@ export function LinkAreasDialog({
       })
       setItemConfigs(initialConfigs)
       setSelectedToAdd("")
+    } else {
+      // Ensure body pointer events are completely freed when closed
+      document.body.style.pointerEvents = ""
     }
   }, [open, selectedItems])
 
