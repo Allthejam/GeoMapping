@@ -69,6 +69,7 @@ import { Footer } from "@/components/layout/Footer"
 import { cn } from "@/lib/utils"
 import { generateSiteOverview } from "@/ai/flows/generate-site-overview-flow"
 import { toPng } from "html-to-image"
+import { LinkAreasDialog } from "@/components/history/LinkAreasDialog"
 
 const InteractiveMap = dynamic(() => import('@/components/measure/InteractiveMap'), { 
   ssr: false,
@@ -135,6 +136,8 @@ export default function MeasurementDetailPage() {
   const [subProjectTitle, setSubProjectTitle] = useState("")
   const [isGenerating, setIsGenerating] = useState(false)
   const [isSavingSummary, setIsSavingSummary] = useState(false)
+  const [isLinkingMode, setIsLinkingMode] = useState(false)
+  const [isLinkDialogOpen, setIsLinkDialogOpen] = useState(false)
 
   const docRef = useMemo(() => (db && user && activeRecordId) ? doc(db, "users", user.uid, "measurements", activeRecordId) : null, [db, user, activeRecordId]);
   const { data: item, loading } = useDoc(docRef);
@@ -188,6 +191,16 @@ export default function MeasurementDetailPage() {
       }
     });
   }, [projectLayers, hierarchySortBy]);
+
+  const existingFieldGroups = useMemo(() => {
+    const groups = new Set<string>();
+    projectLayers?.forEach(l => {
+      if (l.fieldGroup && typeof l.fieldGroup === 'string' && l.fieldGroup.trim()) {
+        groups.add(l.fieldGroup.trim());
+      }
+    });
+    return Array.from(groups).sort();
+  }, [projectLayers]);
 
   useEffect(() => {
     if (item && !isInternalSyncing) {
@@ -252,14 +265,86 @@ export default function MeasurementDetailPage() {
           finalValue = d;
         }
       }
-      await updateDoc(doc(db, "users", user.uid, "measurements", activeRecordId), {
-        title: editTitle, siteName: editSiteName, fieldGroup: editFieldGroup.trim(), description: editDescription,
-        role: editRole, classification: editClassification, boundaryColor: editColor,
-        coords: editCoords, labelLat: labelPos?.lat || null, labelLng: labelPos?.lng || null,
-        viewLat: lockedViewport?.lat || null, viewLng: lockedViewport?.lng || null, viewZoom: lockedViewport?.zoom || null,
-        value: finalValue, updatedAt: new Date().toISOString()
-      });
-      toast({ title: "Record Saved" });
+
+      const finalFieldGroup = editFieldGroup.trim() || (isLinkingMode ? (subProjectTitle.trim() || editTitle.trim() || "Field 15") : "");
+
+      const primaryPayload = {
+        title: editTitle,
+        siteName: editSiteName,
+        fieldGroup: finalFieldGroup,
+        description: editDescription,
+        role: editRole,
+        classification: editClassification,
+        boundaryColor: editColor,
+        coords: editCoords,
+        labelLat: labelPos?.lat || null,
+        labelLng: labelPos?.lng || null,
+        viewLat: lockedViewport?.lat || null,
+        viewLng: lockedViewport?.lng || null,
+        viewZoom: lockedViewport?.zoom || null,
+        value: finalValue,
+        updatedAt: new Date().toISOString()
+      };
+
+      if (user.uid === 'demo-user-id') {
+        const local = JSON.parse(localStorage.getItem("geo_demo_measurements") || "[]");
+        let updated = local.map((m: any) => m.id === activeRecordId ? { ...m, ...primaryPayload } : m);
+
+        // If multiple areas selected and linking as a project:
+        if (visibleLayerIds.length > 1 && (isLinkingMode || finalFieldGroup)) {
+          const otherIds = visibleLayerIds.filter(id => id !== activeRecordId);
+          updated = updated.map((m: any) => {
+            if (otherIds.includes(m.id)) {
+              const otherRole = m.role || (editRole === 'perimeter' ? 'working' : 'perimeter');
+              const otherColor = otherRole === 'perimeter' ? '#000000' : otherRole === 'obstacle' ? '#dc2626' : '#16a34a';
+              return {
+                ...m,
+                fieldGroup: finalFieldGroup,
+                siteName: editSiteName.trim() || m.siteName,
+                role: otherRole,
+                boundaryColor: m.boundaryColor || otherColor,
+                updatedAt: new Date().toISOString()
+              };
+            }
+            return m;
+          });
+        }
+        localStorage.setItem("geo_demo_measurements", JSON.stringify(updated));
+      } else {
+        await updateDoc(doc(db, "users", user.uid, "measurements", activeRecordId), primaryPayload);
+
+        // If multiple areas selected in Project Hierarchy and linking as a project:
+        if (visibleLayerIds.length > 1 && (isLinkingMode || finalFieldGroup)) {
+          const otherIds = visibleLayerIds.filter(id => id !== activeRecordId);
+          if (otherIds.length > 0) {
+            await Promise.all(
+              otherIds.map(otherId => {
+                const otherLayer = projectLayers?.find(l => l.id === otherId);
+                const otherRole = otherLayer?.role || (editRole === 'perimeter' ? 'working' : 'perimeter');
+                const otherColor = otherRole === 'perimeter' ? '#000000' : otherRole === 'obstacle' ? '#dc2626' : '#16a34a';
+                return updateDoc(doc(db, "users", user.uid, "measurements", otherId), {
+                  fieldGroup: finalFieldGroup,
+                  siteName: editSiteName.trim() || otherLayer?.siteName || "General",
+                  role: otherRole,
+                  boundaryColor: otherLayer?.boundaryColor || otherColor,
+                  updatedAt: new Date().toISOString()
+                });
+              })
+            );
+          }
+        }
+      }
+
+      if (visibleLayerIds.length > 1 && (isLinkingMode || finalFieldGroup)) {
+        toast({ 
+          title: "Project & Record Finalized!", 
+          description: `Linked ${visibleLayerIds.length} areas together into project "${finalFieldGroup}".` 
+        });
+        setIsLinkingMode(false);
+      } else {
+        toast({ title: "Record Saved" });
+      }
+
       setIsManualMode(false);
     } finally { 
       setIsSaving(false); 
@@ -472,11 +557,44 @@ export default function MeasurementDetailPage() {
              <div className="max-w-7xl mx-auto w-full px-6 py-12 space-y-12">
                 <div className="grid grid-cols-1 lg:grid-cols-12 gap-8">
                    <div className="lg:col-span-8 space-y-6">
-                      <div className="flex items-center justify-between">
-                        <h3 className="text-xs font-black uppercase tracking-[0.2em] text-muted-foreground flex items-center gap-2"><Layers className="h-4 w-4 text-primary" /> Project Hierarchy</h3>
-                        <div className="flex items-center gap-2">
+                      <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-3">
+                        <div>
+                          <h3 className="text-xs font-black uppercase tracking-[0.2em] text-muted-foreground flex items-center gap-2">
+                            <Layers className="h-4 w-4 text-primary" /> Project Hierarchy ({sortedLayers.length})
+                          </h3>
+                          <p className="text-[11px] text-muted-foreground mt-0.5">
+                            {visibleLayerIds.length} of {sortedLayers.length} areas active in audit view
+                          </p>
+                        </div>
+                        <div className="flex items-center gap-2 flex-wrap">
+                          {visibleLayerIds.length > 1 && (
+                            <Button
+                              size="sm"
+                              className={cn(
+                                "rounded-xl font-black uppercase text-[10px] h-9 gap-1.5 transition-all shadow-md",
+                                isLinkingMode 
+                                  ? "bg-green-600 hover:bg-green-700 text-white shadow-green-600/25 ring-2 ring-green-500/50" 
+                                  : "bg-primary hover:bg-primary/90 text-white shadow-primary/25"
+                              )}
+                              onClick={() => {
+                                setIsLinkingMode(true);
+                                if (!editFieldGroup.trim()) {
+                                  setEditFieldGroup(subProjectTitle.trim() || item?.fieldGroup || editTitle.trim() || "Field 15");
+                                }
+                                toast({
+                                  title: "Areas Ready to Link as Project",
+                                  description: `Selected ${visibleLayerIds.length} areas. Confirm your field/project name and click Finalize Record below.`,
+                                });
+                                document.getElementById("survey-record-management")?.scrollIntoView({ behavior: 'smooth' });
+                              }}
+                            >
+                              <LinkIcon className="h-3.5 w-3.5" /> 
+                              {isLinkingMode ? `🔗 Project Link Active (${visibleLayerIds.length})` : `Link Together (${visibleLayerIds.length})`}
+                            </Button>
+                          )}
+
                           <Select value={hierarchySortBy} onValueChange={setHierarchySortBy}>
-                            <SelectTrigger className="h-9 rounded-xl font-bold bg-muted/30 border-none text-[10px] uppercase w-40">
+                            <SelectTrigger className="h-9 rounded-xl font-bold bg-muted/30 border-none text-[10px] uppercase w-36">
                               <div className="flex items-center gap-2"><ArrowUpDown className="h-3 w-3" /><SelectValue /></div>
                             </SelectTrigger>
                             <SelectContent className="rounded-xl border-none shadow-2xl">
@@ -488,6 +606,63 @@ export default function MeasurementDetailPage() {
                           </Select>
                         </div>
                       </div>
+
+                      {/* Linking Action Notice */}
+                      {visibleLayerIds.length > 1 && (
+                        <div className={cn(
+                          "p-4 rounded-2xl border transition-all flex flex-col sm:flex-row items-start sm:items-center justify-between gap-3",
+                          isLinkingMode ? "bg-green-500/10 border-green-500/30" : "bg-primary/5 border-primary/20"
+                        )}>
+                          <div className="flex items-center gap-3">
+                            <div className={cn(
+                              "h-9 w-9 rounded-xl flex items-center justify-center shrink-0 text-white",
+                              isLinkingMode ? "bg-green-600 shadow-md shadow-green-600/20" : "bg-primary shadow-md shadow-primary/20"
+                            )}>
+                              <LinkIcon className="h-4 w-4" />
+                            </div>
+                            <div>
+                              <p className="text-xs font-black uppercase text-foreground">
+                                {isLinkingMode ? "Ready to Finalize as Project:" : "Link Selected Areas Together:"} <span className="text-primary underline">{editFieldGroup || editTitle || "Field 15"}</span>
+                              </p>
+                              <p className="text-[11px] text-muted-foreground">
+                                {isLinkingMode 
+                                  ? `Click "Finalize Record" below to link all ${visibleLayerIds.length} areas into this project.` 
+                                  : `Click "Link Together" to bundle these ${visibleLayerIds.length} areas into a single project when you finalize.`}
+                              </p>
+                            </div>
+                          </div>
+                          <div className="flex items-center gap-2 self-end sm:self-auto">
+                            {!isLinkingMode ? (
+                              <Button
+                                size="sm"
+                                className="h-8 rounded-xl font-black text-[10px] uppercase px-4 bg-primary text-white"
+                                onClick={() => {
+                                  setIsLinkingMode(true);
+                                  if (!editFieldGroup.trim()) {
+                                    setEditFieldGroup(subProjectTitle.trim() || item?.fieldGroup || editTitle.trim() || "Field 15");
+                                  }
+                                  toast({
+                                    title: "Project Linking Enabled",
+                                    description: `Scroll down to Finalize Record to commit this project.`,
+                                  });
+                                  document.getElementById("survey-record-management")?.scrollIntoView({ behavior: 'smooth' });
+                                }}
+                              >
+                                Link Together
+                              </Button>
+                            ) : (
+                              <Button
+                                size="sm"
+                                variant="outline"
+                                className="h-8 rounded-xl font-bold text-[10px] uppercase px-3"
+                                onClick={() => setIsLinkDialogOpen(true)}
+                              >
+                                Fine-tune Roles
+                              </Button>
+                            )}
+                          </div>
+                        </div>
+                      )}
 
                       <Card className="border-none shadow-xl rounded-[2.5rem] bg-muted/30 p-8 grid grid-cols-1 md:grid-cols-2 lg:grid-cols-3 gap-4">
                         {sortedLayers.map(layer => {
@@ -502,15 +677,49 @@ export default function MeasurementDetailPage() {
                               )} 
                               onClick={() => selectActiveRecord(layer.id)}
                             >
-                               <div className="flex items-center gap-4">
-                                  <div className="h-3 w-3 rounded-full" style={{ backgroundColor: activeRecordId === layer.id ? editColor : (layer.boundaryColor || '#2D5BFF') }} />
-                                  <div>
-                                     <p className="text-xs font-black truncate max-w-[120px] uppercase">{layer.title}</p>
-                                     <p className="text-[8px] font-bold text-muted-foreground">{layer.role}</p>
+                               <div className="flex items-center gap-3 min-w-0 flex-1">
+                                  <div 
+                                    className="h-3.5 w-3.5 rounded-full shrink-0 shadow-sm" 
+                                    style={{ backgroundColor: activeRecordId === layer.id ? editColor : (layer.boundaryColor || (layer.role === 'perimeter' ? '#000000' : layer.role === 'obstacle' ? '#dc2626' : '#16a34a')) }} 
+                                  />
+                                  <div className="min-w-0 flex-1">
+                                     <div className="flex items-center gap-1.5 flex-wrap">
+                                       <p className="text-xs font-black truncate uppercase text-foreground">{layer.title}</p>
+                                       {activeRecordId === layer.id && (
+                                         <Badge variant="outline" className="text-[7px] font-black uppercase tracking-wider py-0 px-1 border-primary text-primary">
+                                           Active
+                                         </Badge>
+                                       )}
+                                     </div>
+                                     <div className="flex items-center gap-2 mt-0.5 text-[9px] text-muted-foreground font-medium flex-wrap">
+                                       <span className={cn(
+                                         "font-bold uppercase",
+                                         layer.role === 'perimeter' ? "text-slate-900 dark:text-slate-100" :
+                                         layer.role === 'obstacle' ? "text-red-600" : "text-green-600"
+                                       )}>
+                                         {layer.role === 'perimeter' ? 'Perimeter' : layer.role === 'obstacle' ? 'Obstacle' : 'Workable'}
+                                       </span>
+                                       {layer.fieldGroup && (
+                                         <span className="text-primary font-bold truncate">
+                                           • 🔗 {layer.fieldGroup}
+                                         </span>
+                                       )}
+                                       <span>• {formatArea(layer.value, 'acres')}</span>
+                                     </div>
                                   </div>
                                </div>
-                               <button onClick={(e) => { e.stopPropagation(); toggleLayer(layer.id); }} className={cn("h-8 w-8 rounded-full flex items-center justify-center transition-colors", inAudit ? "bg-primary/10 text-primary" : "hover:bg-muted")}>
-                                  {inAudit ? <CheckCircle2 className="h-4 w-4" /> : <EyeOff className="h-4 w-4" />}
+                               <button 
+                                 onClick={(e) => { 
+                                   e.stopPropagation(); 
+                                   toggleLayer(layer.id); 
+                                 }} 
+                                 className={cn(
+                                   "h-9 w-9 rounded-xl flex items-center justify-center transition-all ml-2 shrink-0", 
+                                   inAudit ? "bg-primary text-white shadow-md shadow-primary/20" : "bg-muted hover:bg-muted/80 text-muted-foreground"
+                                 )}
+                                 title={inAudit ? "Deselect from audit and linking" : "Select to include in audit and linking"}
+                               >
+                                  {inAudit ? <CheckCircle2 className="h-5 w-5" /> : <EyeOff className="h-4 w-4" />}
                                </button>
                             </div>
                           );
@@ -561,8 +770,31 @@ export default function MeasurementDetailPage() {
                    </Card>
                 </div>
 
-                <div className="space-y-8">
-                   <div className="flex items-center justify-between"><h2 className="text-xs font-black uppercase tracking-[0.2em] text-muted-foreground flex items-center gap-2"><Pencil className="h-4 w-4 text-primary" /> Survey Record Management</h2><div className="flex gap-2"><Button variant="outline" className="rounded-xl h-11 font-bold px-6 text-destructive" onClick={async () => { if (!confirm("Permanently delete component?")) return; await deleteDoc(docRef!); router.push("/history"); }}><Trash2 className="h-4 w-4 mr-2" /> Delete Record</Button><Button className="rounded-xl h-11 font-black uppercase text-[11px] px-10" onClick={handleUpdateRecord} disabled={isSaving}>{isSaving ? <Loader2 className="h-4 w-4 animate-spin" /> : <Save className="h-4 w-4 mr-2" />} Finalize Record</Button></div></div>
+                <div id="survey-record-management" className="space-y-8 scroll-mt-24">
+                   <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-4">
+                      <div>
+                        <h2 className="text-xs font-black uppercase tracking-[0.2em] text-muted-foreground flex items-center gap-2">
+                          <Pencil className="h-4 w-4 text-primary" /> Survey Record Management
+                        </h2>
+                        {visibleLayerIds.length > 1 && (
+                          <p className="text-[11px] text-primary font-bold mt-1 flex items-center gap-1.5">
+                            <LinkIcon className="h-3 w-3" />
+                            Project Mode Active: {visibleLayerIds.length} areas will be connected under this project on finalize
+                          </p>
+                        )}
+                      </div>
+                      <div className="flex items-center gap-2 flex-wrap">
+                        <Button variant="outline" className="rounded-xl h-11 font-bold px-5 text-destructive" onClick={async () => { if (!confirm("Permanently delete component?")) return; await deleteDoc(docRef!); router.push("/history"); }}>
+                          <Trash2 className="h-4 w-4 mr-2" /> Delete Record
+                        </Button>
+                        <Button className="rounded-xl h-11 font-black uppercase text-[11px] px-8 bg-primary text-white shadow-xl shadow-primary/20 gap-2" onClick={handleUpdateRecord} disabled={isSaving}>
+                          {isSaving ? <Loader2 className="h-4 w-4 animate-spin" /> : <Save className="h-4 w-4 mr-2" />}
+                          {visibleLayerIds.length > 1 && (isLinkingMode || editFieldGroup)
+                            ? `Finalize & Link Project (${visibleLayerIds.length} Areas)`
+                            : "Finalize Record"}
+                        </Button>
+                      </div>
+                   </div>
                    <Card className="border-none shadow-xl rounded-[2.5rem] bg-muted/30 p-10 space-y-10">
                       <div className="grid grid-cols-1 md:grid-cols-3 gap-6">
                          <div className="space-y-2"><Label className="text-[11px] font-black uppercase opacity-60">Survey Title</Label><Input value={editTitle} onChange={e => setEditTitle(e.target.value)} className="h-14 rounded-2xl text-lg font-black uppercase" /></div>
@@ -613,6 +845,19 @@ export default function MeasurementDetailPage() {
           </div>
         )}
       </div>
+      <LinkAreasDialog
+        selectedItems={visibleAudit.items}
+        availableItems={projectLayers || []}
+        open={isLinkDialogOpen}
+        onOpenChange={setIsLinkDialogOpen}
+        db={db}
+        user={user}
+        unit="acres"
+        existingFieldGroups={existingFieldGroups}
+        onSuccess={() => {
+          setIsLinkingMode(false);
+        }}
+      />
       <Footer />
     </div>
   )
