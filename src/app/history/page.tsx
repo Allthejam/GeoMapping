@@ -43,13 +43,17 @@ import {
   Lock,
   CreditCard,
   FolderTree,
-  Link as LinkIcon
+  Link as LinkIcon,
+  RotateCcw
 } from "lucide-react"
 import Image from "next/image"
 import { useFirestore, useUser, useCollection, useDoc } from "@/firebase"
 import { collection, query, orderBy, limit, deleteDoc, doc, updateDoc, getDocs, where } from "firebase/firestore"
 import { formatArea, formatDistance } from "@/lib/measure-utils"
 import Link from "next/link"
+import { Checkbox } from "@/components/ui/checkbox"
+import { AreaEditDialog } from "@/components/history/AreaEditDialog"
+import { LinkAreasDialog } from "@/components/history/LinkAreasDialog"
 import {
   DropdownMenu,
   DropdownMenuContent,
@@ -121,6 +125,30 @@ export default function HistoryPage() {
   const [newSiteName, setNewSiteName] = useState("")
   const [isUpdatingGroup, setIsUpdatingGroup] = useState(false)
 
+  // Selection & Linking State
+  const [selectedItemIds, setSelectedItemIds] = useState<string[]>([])
+  const [editingItem, setEditingItem] = useState<any | null>(null)
+  const [isEditDialogOpen, setIsEditDialogOpen] = useState(false)
+  const [isLinkDialogOpen, setIsLinkDialogOpen] = useState(false)
+
+  const toggleSelection = (id: string) => {
+    setSelectedItemIds(prev => 
+      prev.includes(id) ? prev.filter(i => i !== id) : [...prev, id]
+    )
+  }
+
+  const selectAllInSite = (items: any[]) => {
+    const ids = items.map(i => i.id)
+    const allSelected = ids.every(id => selectedItemIds.includes(id))
+    if (allSelected) {
+      setSelectedItemIds(prev => prev.filter(id => !ids.includes(id)))
+    } else {
+      setSelectedItemIds(prev => Array.from(new Set([...prev, ...ids])))
+    }
+  }
+
+  const deselectAll = () => setSelectedItemIds([])
+
   useEffect(() => {
     if (!authLoading && !user) {
       router.push("/login")
@@ -181,6 +209,20 @@ export default function HistoryPage() {
     rawData.forEach(item => { uniqueSites.add(item.siteName || "General"); });
     return Array.from(uniqueSites).sort();
   }, [rawData]);
+
+  const existingFieldGroups = useMemo(() => {
+    const groups = new Set<string>();
+    rawData.forEach(item => {
+      if (item.fieldGroup && typeof item.fieldGroup === 'string' && item.fieldGroup.trim()) {
+        groups.add(item.fieldGroup.trim());
+      }
+    });
+    return Array.from(groups).sort();
+  }, [rawData]);
+
+  const selectedItems = useMemo(() => {
+    return rawData.filter(item => selectedItemIds.includes(item.id));
+  }, [rawData, selectedItemIds]);
 
   const groupedData = useMemo(() => {
     if (!isGrouped) return { "All Survey Records": processedData }
@@ -308,6 +350,28 @@ export default function HistoryPage() {
                     <div className="h-9 w-9 bg-primary/10 rounded-xl flex items-center justify-center text-primary"><Landmark className="h-4 w-4" /></div>
                     <div><h2 className="text-xl font-black tracking-tight uppercase font-headline">{groupName}</h2><p className="text-[10px] font-black uppercase tracking-widest text-muted-foreground">{items.length} Components</p></div>
                   </div>
+                  <div className="flex items-center gap-2">
+                    <Button 
+                      variant="outline" 
+                      size="sm" 
+                      className="rounded-xl font-bold h-9 text-[11px] gap-1.5"
+                      onClick={() => selectAllInSite(items)}
+                    >
+                      <CheckCircle2 className="h-3.5 w-3.5 text-primary" />
+                      {items.every((i: any) => selectedItemIds.includes(i.id)) ? "Deselect Site" : `Select All (${items.length})`}
+                    </Button>
+                    <Button 
+                      size="sm" 
+                      className="rounded-xl font-black uppercase text-[10px] h-9 gap-1.5 bg-primary text-white"
+                      onClick={() => {
+                        const ids = items.map((i: any) => i.id)
+                        setSelectedItemIds(ids)
+                        setIsLinkDialogOpen(true)
+                      }}
+                    >
+                      <LinkIcon className="h-3.5 w-3.5" /> Link This Site's Areas
+                    </Button>
+                  </div>
                 </div>
                 {isGrouped && (
                   <div className="grid grid-cols-1 gap-8 items-start">
@@ -343,37 +407,263 @@ export default function HistoryPage() {
                   </div>
                 )}
                 <div className="grid grid-cols-1 md:grid-cols-2 2xl:grid-cols-3 gap-8">
-                  {items.map((item: any) => (
-                    <Card key={item.id} className="overflow-hidden group hover:border-primary transition-all shadow-xl rounded-[2.5rem] bg-background flex flex-col h-full">
-                      <div className="relative h-64 w-full bg-muted">
-                        <Image src={item.imageUrl || DEFAULT_FIELD_IMAGE} alt={item.title} fill className="object-cover" />
-                        <div className="absolute top-4 right-4 z-10">
-                          <DropdownMenu>
-                            <DropdownMenuTrigger asChild><button className="h-10 w-10 bg-background/80 rounded-full flex items-center justify-center shadow-lg"><MoreVertical className="h-5 w-5" /></button></DropdownMenuTrigger>
-                            <DropdownMenuContent align="end" className="w-56 rounded-2xl p-3 shadow-2xl border-none">
-                              <DropdownMenuItem asChild className="rounded-xl h-11 font-bold"><Link href={`/history/${item.id}`}><Eye className="h-4 w-4 mr-2" /> View Audit</Link></DropdownMenuItem>
-                              <DropdownMenuItem className="rounded-xl h-11 font-bold" onClick={() => openAssignGroup(item)}><FolderInput className="h-4 w-4 mr-2" /> Assign Project</DropdownMenuItem>
-                              <DropdownMenuItem className="rounded-xl h-11 font-bold text-destructive" onClick={() => handleDelete(item.id)}><Trash2 className="h-4 w-4 mr-2" /> Delete Record</DropdownMenuItem>
-                            </DropdownMenuContent>
-                          </DropdownMenu>
+                  {items.map((item: any) => {
+                    const isSelected = selectedItemIds.includes(item.id);
+                    return (
+                      <Card 
+                        key={item.id} 
+                        className={cn(
+                          "overflow-hidden group transition-all shadow-xl rounded-[2.5rem] bg-background flex flex-col h-full border-2",
+                          isSelected ? "border-primary ring-4 ring-primary/20 bg-primary/5" : "border-border/40 hover:border-primary/50"
+                        )}
+                      >
+                        <div className="relative h-64 w-full bg-muted">
+                          <Image src={item.imageUrl || DEFAULT_FIELD_IMAGE} alt={item.title} fill className="object-cover" />
+                          
+                          {/* Selection Checkbox & Field Group Badge */}
+                          <div className="absolute top-4 left-4 z-10 flex flex-wrap items-center gap-2">
+                            <div 
+                              className={cn(
+                                "h-10 w-10 rounded-2xl flex items-center justify-center transition-all cursor-pointer shadow-xl backdrop-blur-md",
+                                isSelected ? "bg-primary text-white ring-2 ring-white" : "bg-black/70 text-white hover:bg-black"
+                              )}
+                              onClick={(e) => {
+                                e.stopPropagation();
+                                toggleSelection(item.id);
+                              }}
+                              title="Select to Link or Batch Edit"
+                            >
+                              <Checkbox 
+                                checked={isSelected} 
+                                className="h-5 w-5 rounded-lg border-2 border-white data-[state=checked]:bg-white data-[state=checked]:text-primary"
+                                onCheckedChange={() => toggleSelection(item.id)}
+                                onClick={(e) => e.stopPropagation()}
+                              />
+                            </div>
+
+                            {item.fieldGroup && (
+                              <Badge className="bg-primary text-white font-black text-[9px] uppercase tracking-wider backdrop-blur-md shadow-xl gap-1 px-3 py-1">
+                                <LinkIcon className="h-3 w-3" /> {item.fieldGroup}
+                              </Badge>
+                            )}
+                          </div>
+
+                          {/* Actions Dropdown */}
+                          <div className="absolute top-4 right-4 z-10">
+                            <DropdownMenu>
+                              <DropdownMenuTrigger asChild>
+                                <button className="h-10 w-10 bg-background/90 backdrop-blur-md rounded-full flex items-center justify-center shadow-lg hover:scale-105 transition-all">
+                                  <MoreVertical className="h-5 w-5" />
+                                </button>
+                              </DropdownMenuTrigger>
+                              <DropdownMenuContent align="end" className="w-60 rounded-2xl p-2.5 shadow-2xl border">
+                                <DropdownMenuItem 
+                                  className="rounded-xl h-11 font-bold" 
+                                  onClick={() => {
+                                    setEditingItem(item);
+                                    setIsEditDialogOpen(true);
+                                  }}
+                                >
+                                  <Pencil className="h-4 w-4 mr-2 text-primary" /> Edit Area & Link
+                                </DropdownMenuItem>
+                                
+                                <DropdownMenuItem 
+                                  className="rounded-xl h-11 font-bold" 
+                                  onClick={() => {
+                                    setSelectedItemIds([item.id]);
+                                    setIsLinkDialogOpen(true);
+                                  }}
+                                >
+                                  <LinkIcon className="h-4 w-4 mr-2 text-primary" /> Link with Other Areas...
+                                </DropdownMenuItem>
+
+                                <DropdownMenuSeparator />
+
+                                <DropdownMenuItem asChild className="rounded-xl h-11 font-bold">
+                                  <Link href={`/history/${item.id}`}><Eye className="h-4 w-4 mr-2" /> View Full Audit</Link>
+                                </DropdownMenuItem>
+                                
+                                <DropdownMenuItem className="rounded-xl h-11 font-bold" onClick={() => openAssignGroup(item)}>
+                                  <FolderInput className="h-4 w-4 mr-2" /> Assign Site
+                                </DropdownMenuItem>
+                                
+                                <DropdownMenuSeparator />
+                                
+                                <DropdownMenuItem className="rounded-xl h-11 font-bold text-destructive" onClick={() => handleDelete(item.id)}>
+                                  <Trash2 className="h-4 w-4 mr-2" /> Delete Record
+                                </DropdownMenuItem>
+                              </DropdownMenuContent>
+                            </DropdownMenu>
+                          </div>
+
+                          {/* Image bottom banner with role badge */}
+                          <div className="absolute inset-x-0 bottom-0 bg-gradient-to-t from-black/95 via-black/60 to-transparent p-6 pt-12 space-y-1">
+                            <div className="flex items-center gap-2">
+                              <span className={cn(
+                                "px-2 py-0.5 rounded text-[8px] font-black uppercase tracking-wider text-white",
+                                item.role === 'perimeter' ? "bg-black border border-white/40" :
+                                item.role === 'obstacle' ? "bg-red-600" :
+                                "bg-green-600"
+                              )}>
+                                {item.role === 'perimeter' ? 'Outer Perimeter' : item.role === 'obstacle' ? 'Obstacle' : 'Workable Part'}
+                              </span>
+                              {item.classification && (
+                                <span className="text-[9px] font-bold text-white/70 uppercase">
+                                  • {item.classification}
+                                </span>
+                              )}
+                            </div>
+                            <h3 className="font-black text-2xl tracking-tight text-white truncate">{item.title}</h3>
+                            <p className="text-xs font-black text-primary uppercase">
+                              {item.type === 'area' ? formatArea(item.value, preferredUnit as any) : formatDistance(item.value, 'km')}
+                            </p>
+                          </div>
                         </div>
-                        <div className="absolute inset-x-0 bottom-0 bg-gradient-to-t from-black/90 p-8">
-                           <h3 className="font-black text-2xl tracking-tight text-white truncate">{item.title}</h3>
-                           <p className="text-[10px] font-bold text-white/70 uppercase">{item.type === 'area' ? formatArea(item.value, preferredUnit as any) : formatDistance(item.value, 'km')}</p>
-                        </div>
-                      </div>
-                      <CardContent className="p-8 flex flex-col justify-between flex-1">
-                        <p className="text-sm text-muted-foreground font-medium line-clamp-2 italic">"{item.description || 'No surveyor remarks.'}"</p>
-                        <Button asChild variant="ghost" className="w-full mt-4 h-12 rounded-2xl"><Link href={`/history/${item.id}`} className="flex items-center justify-between px-4 w-full"><span className="font-black text-xs uppercase">Open Audit Details</span><ChevronRight className="h-5 w-5" /></Link></Button>
-                      </CardContent>
-                    </Card>
-                  ))}
+
+                        <CardContent className="p-6 flex flex-col justify-between flex-1 space-y-4">
+                          <div className="space-y-2">
+                            {item.fieldGroup && (
+                              <div className="flex items-center gap-1.5 text-xs text-muted-foreground font-medium">
+                                <LinkIcon className="h-3.5 w-3.5 text-primary" />
+                                <span>Linked to <strong>{item.fieldGroup}</strong></span>
+                              </div>
+                            )}
+                            <p className="text-sm text-muted-foreground font-medium line-clamp-2 italic">
+                              "{item.description || 'No surveyor remarks.'}"
+                            </p>
+                          </div>
+
+                          <div className="flex items-center gap-2 pt-2 border-t">
+                            <Button 
+                              variant="outline" 
+                              size="sm" 
+                              className="rounded-xl font-bold text-xs h-10 flex-1"
+                              onClick={() => {
+                                setEditingItem(item);
+                                setIsEditDialogOpen(true);
+                              }}
+                            >
+                              <Pencil className="h-3.5 w-3.5 mr-1 text-primary" /> Edit Details
+                            </Button>
+
+                            <Button asChild variant="ghost" size="sm" className="rounded-xl font-black uppercase text-[10px] h-10 px-3">
+                              <Link href={`/history/${item.id}`} className="flex items-center gap-1">
+                                Details <ChevronRight className="h-4 w-4" />
+                              </Link>
+                            </Button>
+                          </div>
+                        </CardContent>
+                      </Card>
+                    );
+                  })}
                 </div>
               </section>
             )
           })
         ) : <div className="text-center py-32"><p className="text-muted-foreground font-bold uppercase text-[10px]">No records detected.</p></div>}
       </main>
+
+      {/* FLOATING MULTI-SELECT & LINKING ACTION BAR */}
+      {selectedItemIds.length > 0 && (
+        <div className="fixed bottom-8 left-1/2 -translate-x-1/2 z-[150] bg-background/95 backdrop-blur-xl border-2 border-primary/30 shadow-2xl rounded-2xl p-3 px-5 flex items-center gap-3 animate-in slide-in-from-bottom-6">
+          <div className="flex items-center gap-2 pr-3 border-r">
+            <Badge className="bg-primary text-white font-black text-xs px-2.5 py-0.5">
+              {selectedItemIds.length}
+            </Badge>
+            <span className="text-xs font-black uppercase text-foreground hidden sm:inline">Parcels Selected</span>
+          </div>
+
+          <Button
+            className="rounded-xl font-black uppercase text-[10px] tracking-wider h-11 px-5 gap-2 bg-primary text-white shadow-xl shadow-primary/20"
+            onClick={() => setIsLinkDialogOpen(true)}
+          >
+            <LinkIcon className="h-4 w-4" /> Link Areas Together
+          </Button>
+
+          {selectedItemIds.length === 1 && (
+            <Button
+              variant="outline"
+              className="rounded-xl font-bold text-xs h-11 px-4 gap-1.5"
+              onClick={() => {
+                setEditingItem(selectedItems[0]);
+                setIsEditDialogOpen(true);
+              }}
+            >
+              <Pencil className="h-3.5 w-3.5 text-primary" /> Edit Name & Details
+            </Button>
+          )}
+
+          <Button
+            variant="ghost"
+            size="sm"
+            className="rounded-xl text-xs font-bold h-11 px-3 text-muted-foreground hover:bg-muted"
+            onClick={deselectAll}
+          >
+            <X className="h-4 w-4 mr-1" /> Clear
+          </Button>
+        </div>
+      )}
+
+      {/* QUICK AREA DETAILS & LINKING MODAL */}
+      <AreaEditDialog
+        item={editingItem}
+        open={isEditDialogOpen}
+        onOpenChange={setIsEditDialogOpen}
+        db={db}
+        user={user}
+        existingFieldGroups={existingFieldGroups}
+        existingSites={projects}
+        onSuccess={() => {
+          setEditingItem(null);
+        }}
+      />
+
+      {/* MULTI-AREA UNIFICATION & LINKING MODAL */}
+      <LinkAreasDialog
+        selectedItems={selectedItems}
+        open={isLinkDialogOpen}
+        onOpenChange={setIsLinkDialogOpen}
+        db={db}
+        user={user}
+        unit={preferredUnit as any}
+        existingFieldGroups={existingFieldGroups}
+        onSuccess={() => {
+          setSelectedItemIds([]);
+        }}
+      />
+
+      {/* ASSIGN PROJECT DIALOG */}
+      <Dialog open={isAssignDialogOpen} onOpenChange={setIsAssignDialogOpen}>
+        <DialogContent className="max-w-md rounded-2xl">
+          <DialogHeader>
+            <DialogTitle>Assign Site Holding</DialogTitle>
+            <DialogDescription>Group this measurement into an estate holding.</DialogDescription>
+          </DialogHeader>
+          <div className="space-y-4 py-2">
+            {!isNewSiteMode ? (
+              <div className="space-y-2">
+                <Label>Select Existing Site</Label>
+                <Select value={selectedSite} onValueChange={setSelectedSite}>
+                  <SelectTrigger className="h-12 rounded-xl font-bold"><SelectValue placeholder="Choose holding" /></SelectTrigger>
+                  <SelectContent>{projects.map(p => <SelectItem key={p} value={p}>{p}</SelectItem>)}</SelectContent>
+                </Select>
+                <Button variant="link" className="p-0 text-xs text-primary font-bold" onClick={() => setIsNewSiteMode(true)}>+ Create New Site</Button>
+              </div>
+            ) : (
+              <div className="space-y-2">
+                <Label>New Site Name</Label>
+                <Input value={newSiteName} onChange={e => setNewSiteName(e.target.value)} placeholder="e.g. West Fields" className="h-12 rounded-xl font-bold" />
+                <Button variant="link" className="p-0 text-xs text-muted-foreground" onClick={() => setIsNewSiteMode(false)}>← Back to existing</Button>
+              </div>
+            )}
+          </div>
+          <DialogFooter>
+            <Button variant="ghost" onClick={() => setIsAssignDialogOpen(false)}>Cancel</Button>
+            <Button onClick={handleAssignGroup} disabled={isUpdatingGroup}>{isUpdatingGroup ? <Loader2 className="h-4 w-4 animate-spin" /> : "Save Assignment"}</Button>
+          </DialogFooter>
+        </DialogContent>
+      </Dialog>
+
       <Footer />
     </div>
   )

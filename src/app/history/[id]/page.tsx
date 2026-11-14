@@ -118,6 +118,7 @@ export default function MeasurementDetailPage() {
   const [isManualMode, setIsManualMode] = useState(searchParams.get('edit') === 'true')
   const [editTitle, setEditTitle] = useState("")
   const [editSiteName, setEditSiteName] = useState("")
+  const [editFieldGroup, setEditFieldGroup] = useState("")
   const [editDescription, setEditDescription] = useState("") 
   const [editRole, setEditRole] = useState<"perimeter" | "working" | "obstacle">("working")
   const [editClassification, setEditClassification] = useState("")
@@ -192,6 +193,7 @@ export default function MeasurementDetailPage() {
     if (item && !isInternalSyncing) {
       setEditTitle(item.title || "")
       setEditSiteName(item.siteName || "")
+      setEditFieldGroup(item.fieldGroup || "")
       setEditDescription(item.description || "") 
       setEditRole(item.role || "working")
       setEditClassification(item.classification || "")
@@ -251,7 +253,7 @@ export default function MeasurementDetailPage() {
         }
       }
       await updateDoc(doc(db, "users", user.uid, "measurements", activeRecordId), {
-        title: editTitle, siteName: editSiteName, description: editDescription,
+        title: editTitle, siteName: editSiteName, fieldGroup: editFieldGroup.trim(), description: editDescription,
         role: editRole, classification: editClassification, boundaryColor: editColor,
         coords: editCoords, labelLat: labelPos?.lat || null, labelLng: labelPos?.lng || null,
         viewLat: lockedViewport?.lat || null, viewLng: lockedViewport?.lng || null, viewZoom: lockedViewport?.zoom || null,
@@ -393,7 +395,15 @@ export default function MeasurementDetailPage() {
         <div className="flex items-center gap-3">
           <button onClick={() => router.push("/history")} className="h-10 w-10 flex items-center justify-center rounded-full hover:bg-muted transition-colors"><ChevronLeft className="h-5 w-5" /></button>
           <div className="flex flex-col">
-             <div className="flex items-center gap-2"><Landmark className="h-3.5 w-3.5 text-primary" /><span className="font-black text-[10px] uppercase tracking-widest text-primary">{item.siteName}</span></div>
+             <div className="flex items-center gap-2">
+                <Landmark className="h-3.5 w-3.5 text-primary" />
+                <span className="font-black text-[10px] uppercase tracking-widest text-primary">{item.siteName}</span>
+                {item.fieldGroup && (
+                  <Badge className="bg-primary text-white font-black text-[8px] uppercase tracking-wider px-2 py-0.5 gap-1">
+                    <LinkIcon className="h-2.5 w-2.5" /> {item.fieldGroup}
+                  </Badge>
+                )}
+             </div>
              <h1 className="font-black text-xl tracking-tight leading-tight uppercase">{item.title}</h1>
           </div>
         </div>
@@ -554,9 +564,10 @@ export default function MeasurementDetailPage() {
                 <div className="space-y-8">
                    <div className="flex items-center justify-between"><h2 className="text-xs font-black uppercase tracking-[0.2em] text-muted-foreground flex items-center gap-2"><Pencil className="h-4 w-4 text-primary" /> Survey Record Management</h2><div className="flex gap-2"><Button variant="outline" className="rounded-xl h-11 font-bold px-6 text-destructive" onClick={async () => { if (!confirm("Permanently delete component?")) return; await deleteDoc(docRef!); router.push("/history"); }}><Trash2 className="h-4 w-4 mr-2" /> Delete Record</Button><Button className="rounded-xl h-11 font-black uppercase text-[11px] px-10" onClick={handleUpdateRecord} disabled={isSaving}>{isSaving ? <Loader2 className="h-4 w-4 animate-spin" /> : <Save className="h-4 w-4 mr-2" />} Finalize Record</Button></div></div>
                    <Card className="border-none shadow-xl rounded-[2.5rem] bg-muted/30 p-10 space-y-10">
-                      <div className="grid grid-cols-1 md:grid-cols-2 gap-8">
-                         <div className="space-y-2"><Label className="text-[11px] font-black uppercase opacity-60">Survey Title</Label><Input value={editTitle} onChange={e => setEditTitle(e.target.value)} className="h-14 rounded-2xl text-xl font-black uppercase" /></div>
+                      <div className="grid grid-cols-1 md:grid-cols-3 gap-6">
+                         <div className="space-y-2"><Label className="text-[11px] font-black uppercase opacity-60">Survey Title</Label><Input value={editTitle} onChange={e => setEditTitle(e.target.value)} className="h-14 rounded-2xl text-lg font-black uppercase" /></div>
                          <div className="space-y-2"><Label className="text-[11px] font-black uppercase opacity-60">Project Site Reference</Label><Input value={editSiteName} onChange={e => setEditSiteName(e.target.value)} className="h-14 rounded-2xl font-bold uppercase" /></div>
+                         <div className="space-y-2"><Label className="text-[11px] font-black uppercase opacity-60 flex items-center gap-1.5"><LinkIcon className="h-3.5 w-3.5 text-primary" /> Linked Field Group (e.g. Field 15)</Label><Input value={editFieldGroup} onChange={e => setEditFieldGroup(e.target.value)} placeholder="e.g. Field 15" className="h-14 rounded-2xl font-bold uppercase" /></div>
                       </div>
                       <div className="grid grid-cols-1 lg:grid-cols-2 gap-10">
                          <RadioGroup value={editRole} onValueChange={(v: any) => setEditRole(v)} className="grid grid-cols-1 gap-2">

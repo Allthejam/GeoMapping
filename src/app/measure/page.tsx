@@ -39,7 +39,8 @@ import {
   ChevronRight,
   ImageIcon,
   Type,
-  CloudDownload
+  CloudDownload,
+  Link as LinkIcon
 } from "lucide-react"
 import { cacheAreaTiles, getCachedTileCount, clearOfflineTileCache } from "@/lib/offline-tiles"
 import { Button } from "@/components/ui/button"
@@ -103,6 +104,7 @@ export default function MeasurePage() {
   const [isSearching, setIsSearching] = useState(false)
   
   const [saveSiteName, setSaveSiteName] = useState("")
+  const [saveFieldGroup, setSaveFieldGroup] = useState("")
   const [saveTitle, setSaveTitle] = useState("")
   const [saveDescription, setSaveDescription] = useState("")
   const [saveClassification, setSaveClassification] = useState("")
@@ -376,6 +378,7 @@ export default function MeasurePage() {
 
     const payload = {
       siteName: saveSiteName || "General",
+      fieldGroup: saveFieldGroup.trim(),
       title: saveTitle || "New Survey",
       description: saveDescription,
       type: mode,
@@ -396,6 +399,7 @@ export default function MeasurePage() {
   const reset = () => { 
     setCoords([]); 
     setMeasurementResult(null); 
+    setSaveFieldGroup("");
     setIsRecording(false); 
     setIsAutoFollow(true); 
     setMapZoom(18); 
@@ -599,7 +603,20 @@ export default function MeasurePage() {
                    <Select value={saveSiteName} onValueChange={setSaveSiteName}><SelectTrigger className="h-12 rounded-xl"><SelectValue placeholder="Select or create project" /></SelectTrigger><SelectContent>{projects.map(p => <SelectItem key={p} value={p}>{p}</SelectItem>)}<SelectItem value="NEW">+ Create New Project</SelectItem></SelectContent></Select>
                    {saveSiteName === 'NEW' && <Input placeholder="Project Name" onChange={e => setSaveSiteName(e.target.value)} className="h-12 rounded-xl mt-2" />}
                 </div>
-                <div className="space-y-2"><Label className="text-[10px] font-black uppercase tracking-widest text-muted-foreground ml-1">Record Title</Label><Input value={saveTitle} onChange={e => setSaveTitle(e.target.value)} className="h-12 rounded-xl" placeholder="e.g. Phase 2 North" /></div>
+                <div className="space-y-2"><Label className="text-[10px] font-black uppercase tracking-widest text-muted-foreground ml-1">Record Title</Label><Input value={saveTitle} onChange={e => setSaveTitle(e.target.value)} className="h-12 rounded-xl" placeholder="e.g. Phase 2 North, Field 15 Workable" /></div>
+                
+                <div className="space-y-2">
+                   <Label className="text-[10px] font-black uppercase tracking-widest text-muted-foreground ml-1 flex items-center gap-1.5">
+                     <LinkIcon className="h-3 w-3 text-primary" /> Linked Field Group (Optional)
+                   </Label>
+                   <Input 
+                     value={saveFieldGroup} 
+                     onChange={e => setSaveFieldGroup(e.target.value)} 
+                     className="h-12 rounded-xl" 
+                     placeholder="e.g. Field 15, Meadow Complex" 
+                   />
+                   <p className="text-[9px] text-muted-foreground ml-1">Link with other parcels (perimeter & workable parts) into one field.</p>
+                </div>
                 
                 <div className="space-y-3">
                    <Label className="text-[10px] font-black uppercase tracking-widest text-muted-foreground ml-1">Map Highlight Override</Label>
