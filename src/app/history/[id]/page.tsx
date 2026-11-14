@@ -115,6 +115,7 @@ export default function MeasurementDetailPage() {
 
   const [liveViewport, setLiveViewport] = useState<{lat: number, lng: number, zoom: number} | null>(null)
   const [lockedViewport, setLockedViewport] = useState<{lat: number, lng: number, zoom: number} | null>(null)
+  const [isViewLocked, setIsViewLocked] = useState(false)
 
   const [isManualMode, setIsManualMode] = useState(searchParams.get('edit') === 'true')
   const [editTitle, setEditTitle] = useState("")
@@ -430,9 +431,22 @@ export default function MeasurementDetailPage() {
   };
 
   const handleLockView = () => {
-    if (liveViewport) {
-      setLockedViewport(liveViewport);
-      toast({ title: "Viewport Locked", description: "Map center and zoom saved for this audit." });
+    if (isViewLocked) {
+      setIsViewLocked(false);
+      toast({ 
+        title: "Map View Unlocked", 
+        description: "You can now pan and zoom the map freely." 
+      });
+    } else {
+      setIsViewLocked(true);
+      const current = liveViewport || (mapCenter ? { lat: mapCenter.lat, lng: mapCenter.lng, zoom: mapZoom } : null);
+      if (current) {
+        setLockedViewport(current);
+      }
+      toast({ 
+        title: "Map View Locked", 
+        description: "Position and zoom are frozen. Click Unlock View to navigate." 
+      });
     }
   };
 
@@ -526,7 +540,7 @@ export default function MeasurementDetailPage() {
                      activeRecordId={activeRecordId} centerPos={mapCenter} coords={visibleLayerIds.includes(activeRecordId) ? editCoords : []} 
                      mode={item.type} mapType={mapType} zoom={mapZoom} onZoomChange={setMapZoom} 
                      showHistory={true} historyOverlays={projectLayers || []} visibleLayerIds={visibleLayerIds} 
-                     pinColor={editColor} isManualMode={isManualMode} showLabels={showLabels}
+                     pinColor={editColor} isManualMode={isManualMode} showLabels={showLabels} isLocked={isViewLocked}
                      onMarkerMove={(i, c) => setEditCoords(prev => { const n = [...prev]; n[i] = c; return n; })}
                      onMarkerDelete={(i) => setEditCoords(prev => prev.filter((_, idx) => idx !== i))}
                      onVertexInsert={(i, c) => setEditCoords(prev => { const n = [...prev]; n.splice(i, 0, c); return n; })}
@@ -538,17 +552,26 @@ export default function MeasurementDetailPage() {
                    <Button variant={lockedViewport ? "default" : "secondary"} size="icon" className="h-12 w-12 rounded-2xl shadow-2xl backdrop-blur-md pointer-events-auto" onClick={handleRecenter} title={lockedViewport ? "Recenter to Lock" : "Auto-Fit"}>
                       <Target className={cn("h-6 w-6", lockedViewport && "text-primary-foreground")} />
                    </Button>
-                   <Button variant={lockedViewport ? "default" : "secondary"} size="icon" className="h-12 w-12 rounded-2xl shadow-2xl backdrop-blur-md pointer-events-auto" onClick={handleLockView} title="Lock Current Map View">
-                      {lockedViewport ? <Lock className="h-6 w-6" /> : <Unlock className="h-6 w-6" />}
+                   <Button 
+                      variant={isViewLocked ? "default" : "secondary"} 
+                      size="icon" 
+                      className={cn(
+                        "h-12 w-12 rounded-2xl shadow-2xl backdrop-blur-md pointer-events-auto transition-all",
+                        isViewLocked ? "bg-primary text-white ring-4 ring-primary/30" : "bg-background/90 text-foreground hover:bg-background"
+                      )} 
+                      onClick={handleLockView} 
+                      title={isViewLocked ? "Unlock View (Allow Pan & Zoom)" : "Lock Current Map View (Freeze Position)"}
+                   >
+                      {isViewLocked ? <Lock className="h-6 w-6 text-white" /> : <Unlock className="h-6 w-6" />}
                    </Button>
                    <div className="h-2" />
                    <Button variant={showLabels ? "default" : "secondary"} size="icon" className="h-12 w-12 rounded-2xl shadow-2xl backdrop-blur-md pointer-events-auto" onClick={() => setShowLabels(!showLabels)}><Type className="h-6 w-6" /></Button>
                    <Button variant="secondary" size="icon" className="h-12 w-12 rounded-2xl shadow-2xl backdrop-blur-md pointer-events-auto" onClick={() => setMapType(mapType === 'satellite' ? 'terrain' : 'satellite')}>{mapType === 'satellite' ? <Layers className="h-6 w-6" /> : <ImageIcon className="h-6 w-6" />}</Button>
                 </div>
-                {lockedViewport && (
-                  <div className="absolute top-6 left-6 z-[500] pointer-events-none">
-                     <Badge className="bg-primary/90 text-white backdrop-blur-md border-none px-4 py-1.5 font-black uppercase text-[9px] tracking-widest flex items-center gap-2 shadow-2xl">
-                        <Lock className="h-3 w-3" /> View Locked
+                {isViewLocked && (
+                  <div className="absolute top-6 left-6 z-[500] pointer-events-none animate-in fade-in zoom-in-95 duration-200">
+                     <Badge className="bg-primary/95 text-white backdrop-blur-md border-2 border-white/20 px-4 py-2 font-black uppercase text-[10px] tracking-widest flex items-center gap-2 shadow-2xl">
+                        <Lock className="h-3.5 w-3.5" /> View Locked (Frozen)
                      </Badge>
                   </div>
                 )}

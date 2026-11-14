@@ -5,6 +5,7 @@ import L from 'leaflet';
 import { Coordinate, formatArea, formatDistance, calculateCentroid } from '@/lib/measure-utils';
 import { useEffect, useMemo, useRef } from 'react';
 import { useSidebar } from '@/components/ui/sidebar';
+import { cn } from '@/lib/utils';
 
 /**
  * Professional Surveyor Stake Icons with Enhanced Visibility & Contrast
@@ -111,6 +112,32 @@ interface InteractiveMapProps {
   pinType?: 'standard' | 'footprints' | 'car';
   pinColor?: string;
   disableAutoFit?: boolean;
+  isLocked?: boolean;
+}
+
+function ViewLockHandler({ isLocked }: { isLocked?: boolean }) {
+  const map = useMap();
+  useEffect(() => {
+    if (!map) return;
+    if (isLocked) {
+      map.dragging.disable();
+      map.touchZoom.disable();
+      map.doubleClickZoom.disable();
+      map.scrollWheelZoom.disable();
+      map.boxZoom.disable();
+      map.keyboard.disable();
+      if ((map as any).tapHold) (map as any).tapHold.disable();
+    } else {
+      map.dragging.enable();
+      map.touchZoom.enable();
+      map.doubleClickZoom.enable();
+      map.scrollWheelZoom.enable();
+      map.boxZoom.enable();
+      map.keyboard.enable();
+      if ((map as any).tapHold) (map as any).tapHold.enable();
+    }
+  }, [isLocked, map]);
+  return null;
 }
 
 function ViewportManager({ centerPos, zoom }: { centerPos?: {lat: number, lng: number, key?: number} | null, zoom?: number }) {
@@ -157,7 +184,7 @@ export default function InteractiveMap({
   onMapClick, onMarkerMove, onMarkerDelete, onVertexInsert, onLabelMove, onViewportChange, labelPos, onRecordClick,
   isManualMode = false, isRecording = false, showHistory = false, historyOverlays = [],
   visibleLayerIds, showLabels = true, pinType = 'standard',
-  pinColor = '#FF4D00', disableAutoFit = false
+  pinColor = '#FF4D00', disableAutoFit = false, isLocked = false
 }: InteractiveMapProps) {
   const activeLayerRef = useRef<L.Polyline | L.Polygon | null>(null);
   const activeColor = pinColor || (inputType === 'gps' ? '#FF4D00' : '#2D5BFF');
@@ -197,7 +224,7 @@ export default function InteractiveMap({
   };
 
   return (
-    <div className="h-full w-full bg-muted overflow-hidden">
+    <div className={cn("h-full w-full bg-muted overflow-hidden relative", isLocked && "[&_.leaflet-grab]:!cursor-default [&_.leaflet-container]:!cursor-default")}>
       <MapContainer 
         center={centerPos ? [centerPos.lat, centerPos.lng] : [51.505, -0.09]} 
         zoom={zoom} 
@@ -218,6 +245,7 @@ export default function InteractiveMap({
         />
         
         <ViewportManager centerPos={centerPos} zoom={zoom} />
+        <ViewLockHandler isLocked={isLocked} />
         <MapEvents onMapClick={onMapClick} isManualMode={isManualMode} onViewportChange={onViewportChange} />
         <LayoutChangeHandler />
 
