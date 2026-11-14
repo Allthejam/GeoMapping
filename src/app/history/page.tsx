@@ -621,6 +621,7 @@ export default function HistoryPage() {
       {/* MULTI-AREA UNIFICATION & LINKING MODAL */}
       <LinkAreasDialog
         selectedItems={selectedItems}
+        availableItems={rawData}
         open={isLinkDialogOpen}
         onOpenChange={setIsLinkDialogOpen}
         db={db}

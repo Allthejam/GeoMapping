@@ -11,7 +11,13 @@ import {
   Tag, 
   ArrowRight,
   TrendingUp,
-  AlertTriangle
+  AlertTriangle,
+  Plus,
+  X,
+  Info,
+  HelpCircle,
+  Building2,
+  MapPin
 } from "lucide-react"
 import {
   Dialog,
@@ -30,6 +36,8 @@ import {
   SelectItem,
   SelectTrigger,
   SelectValue,
+  SelectGroup,
+  SelectLabel,
 } from "@/components/ui/select"
 import { formatArea } from "@/lib/measure-utils"
 import { toast } from "@/hooks/use-toast"
@@ -38,6 +46,7 @@ import { cn } from "@/lib/utils"
 
 export interface LinkAreasDialogProps {
   selectedItems: any[]
+  availableItems?: any[]
   open: boolean
   onOpenChange: (open: boolean) => void
   db: any
@@ -49,6 +58,7 @@ export interface LinkAreasDialogProps {
 
 export function LinkAreasDialog({
   selectedItems,
+  availableItems = [],
   open,
   onOpenChange,
   db,
@@ -58,28 +68,89 @@ export function LinkAreasDialog({
   onSuccess,
 }: LinkAreasDialogProps) {
   const [fieldName, setFieldName] = useState("")
+  const [activeItems, setActiveItems] = useState<any[]>([])
   const [itemConfigs, setItemConfigs] = useState<Record<string, { title: string; role: "perimeter" | "working" | "obstacle" }>>({})
   const [isLinking, setIsLinking] = useState(false)
+  const [selectedToAdd, setSelectedToAdd] = useState<string>("")
 
-  // Initialize form state when opened
+  // Initialize or re-sync activeItems and configs when dialog opens
   useEffect(() => {
-    if (open && selectedItems.length > 0) {
+    if (open) {
+      // Use selectedItems if provided, otherwise empty
+      const initial = [...selectedItems]
+      setActiveItems(initial)
+
       // Look for a common existing field group if any
-      const existing = selectedItems.find((i) => i.fieldGroup)?.fieldGroup || ""
-      setFieldName(existing || `Field ${selectedItems[0].title?.replace(/[^0-9]/g, "") || "1"}`)
+      const existing = initial.find((i) => i.fieldGroup)?.fieldGroup || ""
+      const defaultName = existing || (initial[0] ? `Field ${initial[0].title?.replace(/[^0-9]/g, "") || "15"}` : "Field 15")
+      setFieldName(defaultName)
 
       const initialConfigs: Record<string, { title: string; role: "perimeter" | "working" | "obstacle" }> = {}
-      selectedItems.forEach((item, idx) => {
-        // Default role heuristic: if user selected multiple, first might be perimeter or keep existing
+      initial.forEach((item, idx) => {
+        // First item defaults to perimeter if not set, subsequent to working
         const role = (item.role || (idx === 0 ? "perimeter" : "working")) as "perimeter" | "working" | "obstacle"
         initialConfigs[item.id] = {
-          title: item.title || `Part #${idx + 1}`,
+          title: item.title || `Parcel #${idx + 1}`,
           role,
         }
       })
       setItemConfigs(initialConfigs)
+      setSelectedToAdd("")
     }
   }, [open, selectedItems])
+
+  // Filter available items that aren't already added to the active list
+  const unlinkedCandidates = useMemo(() => {
+    const activeIds = new Set(activeItems.map((item) => item.id))
+    // We only want area measurements (polygons), not distance lines
+    return availableItems.filter((item) => !activeIds.has(item.id) && item.type === "area")
+  }, [availableItems, activeItems])
+
+  // Group candidate parcels by siteName for neat dropdown grouping
+  const groupedCandidates = useMemo(() => {
+    const groups: Record<string, any[]> = {}
+    unlinkedCandidates.forEach((cand) => {
+      const site = cand.siteName || "General Holding"
+      if (!groups[site]) groups[site] = []
+      groups[site].push(cand)
+    })
+    return groups
+  }, [unlinkedCandidates])
+
+  // Handler to add a parcel from the dropdown into the active linking list
+  const handleAddParcel = (parcelId: string) => {
+    if (!parcelId) return
+    const parcel = availableItems.find((p) => p.id === parcelId)
+    if (!parcel) return
+
+    // If an outer perimeter already exists in activeItems, default this new part to "working"
+    const hasPerimeter = activeItems.some((item) => {
+      const cfg = itemConfigs[item.id]
+      return (cfg ? cfg.role : item.role) === "perimeter"
+    })
+
+    const defaultRole = (parcel.role || (hasPerimeter ? "working" : "perimeter")) as "perimeter" | "working" | "obstacle"
+
+    setActiveItems((prev) => [...prev, parcel])
+    setItemConfigs((prev) => ({
+      ...prev,
+      [parcel.id]: {
+        title: parcel.title || `Parcel #${activeItems.length + 1}`,
+        role: defaultRole,
+      },
+    }))
+
+    setSelectedToAdd("")
+    toast({
+      title: "Parcel Added to Link List",
+      description: `Added "${parcel.title || "Parcel"}" (${formatArea(parcel.value, unit)}) to ${fieldName || "field"}.`,
+    })
+  }
+
+  // Handler to remove a parcel from the active linking list
+  const handleRemoveParcel = (parcelId: string) => {
+    setActiveItems((prev) => prev.filter((item) => item.id !== parcelId))
+  }
 
   // Compute live combined metrics of the linked field
   const fieldSummary = useMemo(() => {
@@ -87,7 +158,7 @@ export function LinkAreasDialog({
     let working = 0
     let obstacle = 0
 
-    selectedItems.forEach((item) => {
+    activeItems.forEach((item) => {
       const cfg = itemConfigs[item.id]
       const role = cfg ? cfg.role : item.role || "working"
       const val = Number(item.value) || 0
@@ -102,7 +173,7 @@ export function LinkAreasDialog({
     const efficiency = baseline > 0 ? (net / baseline) * 100 : 0
 
     return { gross, working, obstacle, net, efficiency }
-  }, [selectedItems, itemConfigs])
+  }, [activeItems, itemConfigs])
 
   const handleRoleChange = (id: string, newRole: "perimeter" | "working" | "obstacle") => {
     setItemConfigs((prev) => ({
@@ -127,14 +198,27 @@ export function LinkAreasDialog({
   const handleLinkAll = async () => {
     const finalGroupName = fieldName.trim()
     if (!finalGroupName) {
-      toast({ variant: "destructive", title: "Field Name Required", description: "Please enter a field name (e.g. Field 15)." })
+      toast({ 
+        variant: "destructive", 
+        title: "Field Name Required", 
+        description: "Please enter a field name (e.g. Field 15)." 
+      })
+      return
+    }
+
+    if (activeItems.length === 0) {
+      toast({
+        variant: "destructive",
+        title: "No Areas Selected",
+        description: "Please select or add at least one parcel to link.",
+      })
       return
     }
 
     setIsLinking(true)
 
     try {
-      const updates = selectedItems.map((item) => {
+      const updates = activeItems.map((item) => {
         const cfg = itemConfigs[item.id] || { title: item.title, role: item.role || "working" }
         const boundaryColor = cfg.role === "perimeter" ? "#000000" : cfg.role === "obstacle" ? "#dc2626" : "#16a34a"
         
@@ -164,13 +248,17 @@ export function LinkAreasDialog({
       }
 
       toast({
-        title: "Areas Linked Together",
-        description: `Successfully connected ${selectedItems.length} parcels under "${finalGroupName}".`,
+        title: "Areas Successfully Linked!",
+        description: `Connected ${activeItems.length} parcels under "${finalGroupName}".`,
       })
       onSuccess?.()
       onOpenChange(false)
     } catch (e: any) {
-      toast({ variant: "destructive", title: "Linking Failed", description: e?.message || "Could not link areas." })
+      toast({ 
+        variant: "destructive", 
+        title: "Linking Failed", 
+        description: e?.message || "Could not link areas." 
+      })
     } finally {
       setIsLinking(false)
     }
@@ -186,15 +274,15 @@ export function LinkAreasDialog({
             <Badge className="bg-primary text-white font-black text-[9px] uppercase tracking-widest px-3">
               Field Unification Engine
             </Badge>
-            <span className="text-[10px] font-bold text-muted-foreground opacity-60">
-              {selectedItems.length} Areas Selected
+            <span className="text-[10px] font-bold text-muted-foreground opacity-75">
+              {activeItems.length} {activeItems.length === 1 ? 'Area' : 'Areas'} in Link Group
             </span>
           </div>
           <DialogTitle className="text-2xl sm:text-3xl font-black font-headline uppercase tracking-tight flex items-center gap-2.5">
             <LinkIcon className="h-6 w-6 text-primary" /> Link Areas Together
           </DialogTitle>
           <DialogDescription className="text-xs sm:text-sm text-muted-foreground mt-1 max-w-xl">
-            Bind outer perimeter boundaries and workable/excluded parts into a single coherent field entity (e.g. <strong>Field 15</strong>).
+            Bind an outer perimeter boundary with its workable or excluded parts into a single coherent field entity (e.g. <strong>Field 15</strong>).
           </DialogDescription>
         </div>
 
@@ -270,72 +358,163 @@ export function LinkAreasDialog({
             </div>
           </div>
 
-          {/* 3. Areas Configuration Table */}
+          {/* 3. PARCEL PICKER DROPDOWN (Directly addresses user's need to select the 2nd part) */}
+          <div className="bg-primary/5 border border-primary/25 rounded-2xl p-5 space-y-3">
+            <div className="flex items-center justify-between">
+              <Label className="text-xs font-black uppercase tracking-wider text-primary flex items-center gap-1.5">
+                <Plus className="h-4 w-4 text-primary" /> Add / Select Area to Link
+              </Label>
+              <span className="text-[10px] font-bold text-muted-foreground">
+                {unlinkedCandidates.length} other parcels available
+              </span>
+            </div>
+
+            <p className="text-xs text-muted-foreground">
+              Select any additional area from your estate to link together into <strong>{fieldName || "this field"}</strong>.
+            </p>
+
+            {unlinkedCandidates.length > 0 ? (
+              <div className="flex items-center gap-2.5">
+                <div className="flex-1">
+                  <Select 
+                    value={selectedToAdd} 
+                    onValueChange={(val) => {
+                      if (val) handleAddParcel(val)
+                    }}
+                  >
+                    <SelectTrigger className="h-12 rounded-xl font-bold bg-background border-primary/30 text-xs sm:text-sm">
+                      <SelectValue placeholder="▼ Choose parcel to link (e.g. workable area, buffer, etc.)..." />
+                    </SelectTrigger>
+                    <SelectContent className="max-h-72 rounded-xl">
+                      {Object.entries(groupedCandidates).map(([site, items]) => (
+                        <SelectGroup key={site}>
+                          <SelectLabel className="font-black text-[10px] uppercase tracking-wider text-muted-foreground bg-muted/50 px-3 py-1.5 rounded-md my-1">
+                            {site}
+                          </SelectLabel>
+                          {items.map((cand) => (
+                            <SelectItem 
+                              key={cand.id} 
+                              value={cand.id}
+                              className="font-bold text-xs py-2.5"
+                            >
+                              <div className="flex items-center justify-between gap-3 w-full">
+                                <span>{cand.title || "Untitled Area"}</span>
+                                <span className="text-[10px] text-muted-foreground font-mono">
+                                  {formatArea(cand.value, unit)} • {cand.role || 'working'}
+                                </span>
+                              </div>
+                            </SelectItem>
+                          ))}
+                        </SelectGroup>
+                      ))}
+                    </SelectContent>
+                  </Select>
+                </div>
+              </div>
+            ) : (
+              <div className="p-3 bg-background/60 rounded-xl border border-dashed text-center">
+                <p className="text-xs text-muted-foreground font-medium">
+                  All available parcels in your estate are currently included in this link list.
+                </p>
+              </div>
+            )}
+          </div>
+
+          {/* 4. Areas Configuration Table */}
           <div className="space-y-3">
             <div className="flex items-center justify-between">
               <Label className="text-xs font-black uppercase tracking-wider flex items-center gap-1.5">
-                <Layers className="h-4 w-4 text-primary" /> Assign Roles to Selected Parts
+                <Layers className="h-4 w-4 text-primary" /> Connected Parts & Role Assignment ({activeItems.length})
               </Label>
-              <span className="text-[10px] text-muted-foreground">Adjust name and role for each parcel</span>
+              <span className="text-[10px] text-muted-foreground">Adjust parcel names and roles</span>
             </div>
 
-            <div className="border border-border/80 rounded-2xl overflow-hidden divide-y divide-border/60 bg-muted/20">
-              {selectedItems.map((item, idx) => {
-                const cfg = itemConfigs[item.id] || { title: item.title, role: item.role || "working" }
-                return (
-                  <div key={item.id} className="p-4 flex flex-col sm:flex-row items-start sm:items-center justify-between gap-3 hover:bg-background/80 transition-colors">
-                    
-                    {/* Title Input & Metadata */}
-                    <div className="flex-1 min-w-0 space-y-1">
-                      <div className="flex items-center gap-2">
-                        <span className="h-5 w-5 rounded-md bg-muted flex items-center justify-center font-mono text-[10px] font-black text-muted-foreground">
-                          {idx + 1}
-                        </span>
-                        <Input
-                          value={cfg.title}
-                          onChange={(e) => handleTitleChange(item.id, e.target.value)}
-                          className="h-9 font-bold text-sm bg-background"
-                          placeholder="Parcel Name"
-                        />
+            {activeItems.length === 0 ? (
+              <div className="border border-dashed rounded-2xl p-8 text-center bg-muted/10 space-y-2">
+                <p className="text-sm font-bold text-muted-foreground">No areas currently selected to link.</p>
+                <p className="text-xs text-muted-foreground">Use the dropdown above to choose the first and second parcels to link.</p>
+              </div>
+            ) : (
+              <div className="border border-border/80 rounded-2xl overflow-hidden divide-y divide-border/60 bg-muted/20">
+                {activeItems.map((item, idx) => {
+                  const cfg = itemConfigs[item.id] || { title: item.title, role: item.role || "working" }
+                  return (
+                    <div key={item.id} className="p-4 flex flex-col sm:flex-row items-start sm:items-center justify-between gap-3 hover:bg-background/80 transition-colors">
+                      
+                      {/* Title Input & Metadata */}
+                      <div className="flex-1 min-w-0 space-y-1 w-full sm:w-auto">
+                        <div className="flex items-center gap-2">
+                          <span className="h-5 w-5 rounded-md bg-muted flex items-center justify-center font-mono text-[10px] font-black text-muted-foreground shrink-0">
+                            {idx + 1}
+                          </span>
+                          <Input
+                            value={cfg.title}
+                            onChange={(e) => handleTitleChange(item.id, e.target.value)}
+                            className="h-9 font-bold text-sm bg-background flex-1"
+                            placeholder="Parcel Name"
+                          />
+                        </div>
+                        <div className="flex items-center gap-2 pl-7 text-[10px] text-muted-foreground font-medium">
+                          <span>Extent: <strong>{formatArea(item.value, unit)}</strong></span>
+                          <span>•</span>
+                          <span>Holding: <strong>{item.siteName || "General"}</strong></span>
+                        </div>
                       </div>
-                      <div className="flex items-center gap-2 pl-7 text-[10px] text-muted-foreground font-medium">
-                        <span>Extent: <strong>{formatArea(item.value, unit)}</strong></span>
-                        <span>•</span>
-                        <span>Current: {item.role || 'working'}</span>
+
+                      {/* Role Selector & Remove Action */}
+                      <div className="flex items-center gap-2 w-full sm:w-auto shrink-0 justify-between sm:justify-end">
+                        <div className="w-full sm:w-48">
+                          <Select 
+                            value={cfg.role} 
+                            onValueChange={(val: any) => handleRoleChange(item.id, val)}
+                          >
+                            <SelectTrigger className={cn(
+                              "h-10 rounded-xl font-black text-xs uppercase",
+                              cfg.role === 'perimeter' ? "border-black text-black bg-black/5" :
+                              cfg.role === 'working' ? "border-green-600 text-green-700 bg-green-50/50" :
+                              "border-red-600 text-red-600 bg-red-50/50"
+                            )}>
+                              <SelectValue />
+                            </SelectTrigger>
+                            <SelectContent className="rounded-xl">
+                              <SelectItem value="perimeter" className="font-bold text-xs uppercase">
+                                ⬛ Outer Perimeter
+                              </SelectItem>
+                              <SelectItem value="working" className="font-bold text-xs uppercase text-green-700">
+                                🟩 Workable Part
+                              </SelectItem>
+                              <SelectItem value="obstacle" className="font-bold text-xs uppercase text-red-600">
+                                🟥 Obstacle / Buffer
+                              </SelectItem>
+                            </SelectContent>
+                          </Select>
+                        </div>
+
+                        {/* Remove button */}
+                        <Button
+                          type="button"
+                          variant="ghost"
+                          size="icon"
+                          className="h-10 w-10 text-muted-foreground hover:text-destructive rounded-xl shrink-0"
+                          onClick={() => handleRemoveParcel(item.id)}
+                          title="Remove from this link group"
+                        >
+                          <X className="h-4 w-4" />
+                        </Button>
                       </div>
-                    </div>
 
-                    {/* Role Selector */}
-                    <div className="w-full sm:w-48 shrink-0">
-                      <Select 
-                        value={cfg.role} 
-                        onValueChange={(val: any) => handleRoleChange(item.id, val)}
-                      >
-                        <SelectTrigger className={cn(
-                          "h-10 rounded-xl font-black text-xs uppercase",
-                          cfg.role === 'perimeter' ? "border-black text-black bg-black/5" :
-                          cfg.role === 'working' ? "border-green-600 text-green-700 bg-green-50/50" :
-                          "border-red-600 text-red-600 bg-red-50/50"
-                        )}>
-                          <SelectValue />
-                        </SelectTrigger>
-                        <SelectContent className="rounded-xl">
-                          <SelectItem value="perimeter" className="font-bold text-xs uppercase">
-                            ⬛ Outer Perimeter
-                          </SelectItem>
-                          <SelectItem value="working" className="font-bold text-xs uppercase text-green-700">
-                            🟩 Workable Part
-                          </SelectItem>
-                          <SelectItem value="obstacle" className="font-bold text-xs uppercase text-red-600">
-                            🟥 Obstacle / Buffer
-                          </SelectItem>
-                        </SelectContent>
-                      </Select>
                     </div>
+                  )
+                })}
+              </div>
+            )}
 
-                  </div>
-                )
-              })}
+            {/* Quick Helper Tips */}
+            <div className="flex items-start gap-2 p-3 bg-muted/40 rounded-xl text-[11px] text-muted-foreground">
+              <Info className="h-4 w-4 text-primary shrink-0 mt-0.5" />
+              <span>
+                <strong>Tip:</strong> Set one parcel as <strong>Outer Perimeter</strong> (fence line / boundary) and the other parcel as <strong>Workable Part</strong> (cultivated / usable). In the 3D flipbook & audit, the workable part will render inside the perimeter with precise efficiency calculations!
+              </span>
             </div>
           </div>
 
@@ -344,7 +523,7 @@ export function LinkAreasDialog({
         {/* Footer */}
         <div className="p-6 sm:p-8 border-t bg-muted/20 flex flex-col sm:flex-row items-center justify-between gap-3">
           <p className="text-xs text-muted-foreground font-medium">
-            This will bind all {selectedItems.length} parcels into <strong>{fieldName || "Field 15"}</strong>.
+            This will bind all {activeItems.length} parcels into <strong>{fieldName || "Field 15"}</strong>.
           </p>
           <div className="flex items-center gap-2.5 w-full sm:w-auto">
             <Button variant="ghost" className="rounded-xl font-bold h-11 px-5" onClick={() => onOpenChange(false)} disabled={isLinking}>
@@ -353,10 +532,10 @@ export function LinkAreasDialog({
             <Button
               className="rounded-xl font-black uppercase text-[10px] tracking-wider h-11 px-7 bg-primary text-white shadow-xl shadow-primary/20 gap-2"
               onClick={handleLinkAll}
-              disabled={isLinking || selectedItems.length === 0}
+              disabled={isLinking || activeItems.length === 0}
             >
               {isLinking ? <Loader2 className="h-4 w-4 animate-spin" /> : <LinkIcon className="h-4 w-4" />}
-              Link {selectedItems.length} Areas
+              Link {activeItems.length} {activeItems.length === 1 ? 'Area' : 'Areas'} Together
             </Button>
           </div>
         </div>
