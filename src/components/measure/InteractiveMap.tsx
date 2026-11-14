@@ -205,7 +205,6 @@ export default function InteractiveMap({
         zoomDelta={0.25}
         className="h-full w-full"
         zoomControl={false}
-        fadeAnimation={false}
       >
         <TileLayer
           attribution='&copy; Esri'
@@ -216,9 +215,6 @@ export default function InteractiveMap({
           }
           maxZoom={22}
           maxNativeZoom={19}
-          keepBuffer={8}
-          updateWhenZooming={false}
-          updateInterval={100}
         />
         
         <ViewportManager centerPos={centerPos} zoom={zoom} />
