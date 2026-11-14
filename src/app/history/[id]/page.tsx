@@ -138,6 +138,19 @@ export default function MeasurementDetailPage() {
   const docRef = useMemo(() => (db && user && activeRecordId) ? doc(db, "users", user.uid, "measurements", activeRecordId) : null, [db, user, activeRecordId]);
   const { data: item, loading } = useDoc(docRef);
 
+  // Auto-redirect if ID belongs to an archived siteReport rather than a measurement
+  useEffect(() => {
+    if (!loading && !item && db && user && activeRecordId && user.uid !== 'demo-user-id') {
+      getDoc(doc(db, "users", user.uid, "siteReports", activeRecordId))
+        .then((snap) => {
+          if (snap.exists()) {
+            router.replace(`/reports/${activeRecordId}`);
+          }
+        })
+        .catch(() => {});
+    }
+  }, [loading, item, db, user, activeRecordId, router]);
+
   const layersQuery = useMemo(() => (db && user && item?.siteName) ? query(collection(db, "users", user.uid, "measurements"), where("siteName", "==", item.siteName)) : null, [db, user, item?.siteName]);
   const { data: projectLayers } = useCollection(layersQuery as any);
 
@@ -348,7 +361,29 @@ export default function MeasurementDetailPage() {
     }
   };
 
-  if (loading || !item) return <div className="flex-1 flex items-center justify-center"><Loader2 className="h-8 w-8 animate-spin text-primary" /></div>
+  if (loading) return <div className="flex-1 flex items-center justify-center min-h-[60vh]"><Loader2 className="h-8 w-8 animate-spin text-primary" /></div>
+
+  if (!item) {
+    return (
+      <div className="flex-1 flex flex-col items-center justify-center p-8 text-center min-h-[70vh] space-y-6">
+        <div className="h-20 w-20 bg-muted/40 rounded-3xl flex items-center justify-center text-muted-foreground">
+          <AlertTriangle className="h-10 w-10 text-primary opacity-60" />
+        </div>
+        <div className="space-y-2 max-w-md">
+          <h2 className="text-xl font-black uppercase tracking-tight">Record Not Found</h2>
+          <p className="text-sm text-muted-foreground font-medium">This record may have been deleted, moved, or exists as an audit dossier in your reports vault.</p>
+        </div>
+        <div className="flex items-center gap-3">
+          <Button variant="outline" className="rounded-xl font-bold h-11 px-5" onClick={() => router.push("/history")}>
+            <ChevronLeft className="h-4 w-4 mr-2" /> Return to History
+          </Button>
+          <Button className="rounded-xl font-bold h-11 px-5" onClick={() => router.push("/reports")}>
+            <Archive className="h-4 w-4 mr-2" /> Open Reports Vault
+          </Button>
+        </div>
+      </div>
+    );
+  }
 
   const classifications = ["Arable Land", "Pasture", "Silage", "Wheat", "Barley", "Woodland", "Water Body", "Building Footprint", "Access Road", "Development Site", "Commercial Unit", "Car Parking", "Other"];
 

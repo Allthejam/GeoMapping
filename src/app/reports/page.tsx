@@ -173,7 +173,7 @@ export default function ReportsVaultPage() {
                   <TableRow 
                     key={report.id} 
                     className="border-muted/50 hover:bg-muted/10 transition-colors cursor-pointer group"
-                    onClick={() => router.push(`/history/${report.id}`)}
+                    onClick={() => router.push(`/reports/${report.id}`)}
                   >
                     <TableCell className="px-8 py-6">
                       <div className="flex items-center gap-4">
@@ -223,7 +223,7 @@ export default function ReportsVaultPage() {
                           </Button>
                         </DropdownMenuTrigger>
                         <DropdownMenuContent align="end" className="w-56 rounded-2xl p-2 shadow-2xl border-none">
-                          <DropdownMenuItem className="rounded-xl font-bold h-11" onClick={() => router.push(`/history/${report.id}`)}>
+                          <DropdownMenuItem className="rounded-xl font-bold h-11" onClick={() => router.push(`/reports/${report.id}`)}>
                             <Eye className="h-4 w-4 mr-2" /> Inspect Audit
                           </DropdownMenuItem>
                           <DropdownMenuItem className="rounded-xl font-bold h-11 text-destructive" onClick={() => handleDeleteReport(report.id)}>
