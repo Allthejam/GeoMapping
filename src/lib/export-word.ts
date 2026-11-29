@@ -19,32 +19,217 @@ import { format } from "date-fns"
 import { formatArea, formatDistance } from "@/lib/measure-utils"
 import type { EstateBookReportProps } from "@/components/audit/EstateBookReport"
 
+function detectImageType(bytes: Uint8Array): "png" | "jpg" {
+  // PNG magic header: 89 50 4E 47
+  if (bytes.length >= 4 && bytes[0] === 0x89 && bytes[1] === 0x50 && bytes[2] === 0x4e && bytes[3] === 0x47) {
+    return "png"
+  }
+  return "jpg"
+}
+
+function dataUrlToBytes(dataUrl: string): { data: Uint8Array; type: "jpg" | "png" } | null {
+  const base64 = dataUrl.split(",")[1]
+  if (!base64) return null
+  const binary = atob(base64)
+  const bytes = new Uint8Array(binary.length)
+  for (let i = 0; i < binary.length; i++) {
+    bytes[i] = binary.charCodeAt(i)
+  }
+  return { data: bytes, type: detectImageType(bytes) }
+}
+
 async function fetchImageBytes(
   url?: string
 ): Promise<{ data: Uint8Array; type: "jpg" | "png" } | null> {
   if (!url) return null
   try {
     if (url.startsWith("data:image/")) {
-      const isPng = url.startsWith("data:image/png")
-      const base64 = url.split(",")[1]
-      if (!base64) return null
-      const binary = atob(base64)
-      const bytes = new Uint8Array(binary.length)
-      for (let i = 0; i < binary.length; i++) {
-        bytes[i] = binary.charCodeAt(i)
-      }
-      return { data: bytes, type: isPng ? "png" : "jpg" }
+      return dataUrlToBytes(url)
     }
 
-    const res = await fetch(url)
+    // Use server-side proxy for external URLs (bypasses Firebase Storage CORS restrictions)
+    const fetchUrl = url.startsWith("https://")
+      ? `/api/image-proxy?url=${encodeURIComponent(url)}`
+      : url
+
+    const res = await fetch(fetchUrl)
     if (!res.ok) return null
-    const contentType = res.headers.get("content-type") || ""
     const buf = await res.arrayBuffer()
-    const isPng = contentType.includes("png") || url.toLowerCase().includes(".png")
-    return { data: new Uint8Array(buf), type: isPng ? "png" : "jpg" }
+    const bytes = new Uint8Array(buf)
+    if (bytes.length < 16) return null
+    return { data: bytes, type: detectImageType(bytes) }
   } catch {
     return null
   }
+}
+
+function latLngToTile(lat: number, lng: number, zoom: number) {
+  const n = 2 ** zoom
+  const x = Math.floor(((lng + 180) / 360) * n)
+  const latRad = (lat * Math.PI) / 180
+  const y = Math.floor(((1 - Math.log(Math.tan(latRad) + 1 / Math.cos(latRad)) / Math.PI) / 2) * n)
+  return { x, y }
+}
+
+function tileToLatLng(x: number, y: number, zoom: number) {
+  const n = 2 ** zoom
+  const lng = (x / n) * 360 - 180
+  const latRad = Math.atan(Math.sinh(Math.PI * (1 - (2 * y) / n)))
+  const lat = (latRad * 180) / Math.PI
+  return { lat, lng }
+}
+
+function loadBrowserImage(src: string): Promise<HTMLImageElement | null> {
+  return new Promise((resolve) => {
+    const img = new Image()
+    img.crossOrigin = "anonymous"
+    img.onload = () => resolve(img)
+    img.onerror = () => resolve(null)
+    img.src = src
+  })
+}
+
+/**
+ * Renders a crisp 4:3 (800x600) satellite + vector boundary plate onto an offscreen canvas
+ * for any holding overview or parcel that doesn't have a manually saved snapshot yet.
+ */
+async function renderCadastralPlateBytes(
+  items: any[]
+): Promise<{ data: Uint8Array; type: "jpg" | "png" } | null> {
+  const validPolygons = (items || []).filter((p) => p?.coords && p.coords.length >= 3)
+  if (validPolygons.length === 0) return null
+
+  const allCoords = validPolygons.flatMap((p) => p.coords)
+  let minLat = Infinity
+  let maxLat = -Infinity
+  let minLng = Infinity
+  let maxLng = -Infinity
+  for (const c of allCoords) {
+    if (c.lat < minLat) minLat = c.lat
+    if (c.lat > maxLat) maxLat = c.lat
+    if (c.lng < minLng) minLng = c.lng
+    if (c.lng > maxLng) maxLng = c.lng
+  }
+  if (!isFinite(minLat) || !isFinite(minLng)) return null
+
+  const midLat = (minLat + maxLat) / 2
+  const midLng = (minLng + maxLng) / 2
+  const latCos = Math.max(0.2, Math.cos((midLat * Math.PI) / 180))
+  const targetAspect = 4 / 3
+
+  let boxSpanLat = Math.max(maxLat - minLat, 0.0004) * 1.36
+  let boxSpanLngEquiv = Math.max((maxLng - minLng) * latCos, 0.0004) * 1.36
+
+  const curAspect = boxSpanLngEquiv / boxSpanLat
+  if (curAspect < targetAspect) boxSpanLngEquiv = boxSpanLat * targetAspect
+  else if (curAspect > targetAspect) boxSpanLat = boxSpanLngEquiv / targetAspect
+
+  const boxSpanLngDeg = boxSpanLngEquiv / latCos
+  const boxMinLat = midLat - boxSpanLat / 2
+  const boxMaxLat = midLat + boxSpanLat / 2
+  const boxMinLng = midLng - boxSpanLngDeg / 2
+  const boxMaxLng = midLng + boxSpanLngDeg / 2
+
+  const maxSpan = Math.max(boxSpanLat, boxSpanLngEquiv)
+  let zoom = 16
+  if (maxSpan > 0.08) zoom = 13
+  else if (maxSpan > 0.04) zoom = 14
+  else if (maxSpan > 0.015) zoom = 15
+  else if (maxSpan > 0.007) zoom = 16
+  else if (maxSpan > 0.0025) zoom = 17
+  else zoom = 18
+
+  let tl = latLngToTile(boxMaxLat, boxMinLng, zoom)
+  let br = latLngToTile(boxMinLat, boxMaxLng, zoom)
+  while ((br.x - tl.x + 1) * (br.y - tl.y + 1) > 36 && zoom > 11) {
+    zoom -= 1
+    tl = latLngToTile(boxMaxLat, boxMinLng, zoom)
+    br = latLngToTile(boxMinLat, boxMaxLng, zoom)
+  }
+
+  const W = 800
+  const H = 600
+  const canvas = document.createElement("canvas")
+  canvas.width = W
+  canvas.height = H
+  const ctx = canvas.getContext("2d")
+  if (!ctx) return null
+
+  ctx.fillStyle = "#1e293b"
+  ctx.fillRect(0, 0, W, H)
+
+  // Fetch & draw satellite tiles seamlessly
+  const tileJobs: Array<Promise<void>> = []
+  const geoW = boxMaxLng - boxMinLng
+  const geoH = boxMaxLat - boxMinLat
+
+  for (let tx = Math.max(0, tl.x); tx <= br.x; tx++) {
+    for (let ty = Math.max(0, tl.y); ty <= br.y; ty++) {
+      const tileUrl = `/api/image-proxy?url=${encodeURIComponent(
+        `https://server.arcgisonline.com/ArcGIS/rest/services/World_Imagery/MapServer/tile/${zoom}/${ty}/${tx}`
+      )}`
+      const nw = tileToLatLng(tx, ty, zoom)
+      const se = tileToLatLng(tx + 1, ty + 1, zoom)
+      const dx = Math.floor(((nw.lng - boxMinLng) / geoW) * W)
+      const dy = Math.floor(((boxMaxLat - nw.lat) / geoH) * H)
+      const dw = Math.ceil(((se.lng - nw.lng) / geoW) * W) + 1
+      const dh = Math.ceil(((nw.lat - se.lat) / geoH) * H) + 1
+
+      tileJobs.push(
+        loadBrowserImage(tileUrl).then((img) => {
+          if (img) ctx.drawImage(img, dx, dy, dw, dh)
+        })
+      )
+    }
+  }
+  await Promise.all(tileJobs)
+
+  // Draw polygons layered: perimeter -> working -> obstacle
+  const ordered = [
+    ...validPolygons.filter((p) => p.role === "perimeter"),
+    ...validPolygons.filter((p) => p.role !== "perimeter" && p.role !== "obstacle"),
+    ...validPolygons.filter((p) => p.role === "obstacle"),
+  ]
+
+  for (const poly of ordered) {
+    ctx.beginPath()
+    poly.coords.forEach((c: any, idx: number) => {
+      const px = ((c.lng - boxMinLng) / geoW) * W
+      const py = ((boxMaxLat - c.lat) / geoH) * H
+      if (idx === 0) ctx.moveTo(px, py)
+      else ctx.lineTo(px, py)
+    })
+    ctx.closePath()
+
+    if (poly.role === "perimeter") {
+      ctx.fillStyle = "rgba(15, 23, 42, 0.14)"
+      ctx.fill()
+      ctx.lineWidth = 5
+      ctx.strokeStyle = "rgba(255, 255, 255, 0.85)"
+      ctx.setLineDash([])
+      ctx.stroke()
+      ctx.lineWidth = 3
+      ctx.strokeStyle = "#0f172a"
+      ctx.setLineDash([8, 4])
+      ctx.stroke()
+    } else if (poly.role === "obstacle") {
+      ctx.fillStyle = "rgba(239, 68, 68, 0.38)"
+      ctx.fill()
+      ctx.lineWidth = 2.5
+      ctx.strokeStyle = "#dc2626"
+      ctx.setLineDash([5, 4])
+      ctx.stroke()
+    } else {
+      ctx.fillStyle = "rgba(34, 197, 94, 0.42)"
+      ctx.fill()
+      ctx.lineWidth = 2.5
+      ctx.strokeStyle = "#16a34a"
+      ctx.setLineDash([])
+      ctx.stroke()
+    }
+  }
+
+  return dataUrlToBytes(canvas.toDataURL("image/jpeg", 0.9))
 }
 
 function textParagraphs(
@@ -352,8 +537,10 @@ export async function exportReportToWord({
       )
     )
 
-    // Holding overview snapshot image if saved
-    const overviewImg = await fetchImageBytes(holdingMapSnapshots[holding.name])
+    // Holding overview snapshot image (saved cover or auto-rendered 4:3 satellite plate)
+    const overviewImg =
+      (await fetchImageBytes(holdingMapSnapshots[holding.name])) ||
+      (await renderCadastralPlateBytes(holding.items))
     if (overviewImg) {
       children.push(
         new Paragraph({
@@ -446,8 +633,10 @@ export async function exportReportToWord({
         })
       )
 
-      // Embedded 4:3 Stored Parcel Image
-      const parcelImg = await fetchImageBytes(parcel.imageUrl || parcel.fieldPhotoUrl)
+      // Embedded 4:3 Stored Parcel Image (or auto-rendered 4:3 satellite plate)
+      const parcelImg =
+        (await fetchImageBytes(parcel.imageUrl || parcel.fieldPhotoUrl)) ||
+        (await renderCadastralPlateBytes([parcel]))
       if (parcelImg) {
         children.push(
           new Paragraph({
