@@ -5,6 +5,8 @@ import { toPng } from "html-to-image"
 export interface CaptureMapOptions {
   quality?: number
   pixelRatio?: number
+  format?: "png" | "jpeg"
+  cropRect?: { x: number; y: number; width: number; height: number }
   filter?: (node: HTMLElement) => boolean
 }
 
@@ -155,8 +157,31 @@ export async function captureCleanMapSnapshot(
       ctx.drawImage(overlayImg, 0, 0, canvas.width, canvas.height)
     }
 
-    // 3. Export clean, seam-free PNG
-    return canvas.toDataURL("image/png", quality)
+    const mimeType = options.format === "jpeg" ? "image/jpeg" : "image/png"
+
+    // 3. Apply optional crop rectangle (highlighted area on the map)
+    if (options.cropRect && options.cropRect.width > 10 && options.cropRect.height > 10) {
+      const sx = Math.max(0, Math.round(options.cropRect.x * scale))
+      const sy = Math.max(0, Math.round(options.cropRect.y * scale))
+      const sw = Math.min(canvas.width - sx, Math.round(options.cropRect.width * scale))
+      const sh = Math.min(canvas.height - sy, Math.round(options.cropRect.height * scale))
+
+      if (sw > 10 && sh > 10) {
+        const croppedCanvas = document.createElement("canvas")
+        croppedCanvas.width = sw
+        croppedCanvas.height = sh
+        const croppedCtx = croppedCanvas.getContext("2d")
+        if (croppedCtx) {
+          croppedCtx.imageSmoothingEnabled = true
+          croppedCtx.imageSmoothingQuality = "high"
+          croppedCtx.drawImage(canvas, sx, sy, sw, sh, 0, 0, sw, sh)
+          return croppedCanvas.toDataURL(mimeType, quality)
+        }
+      }
+    }
+
+    // 4. Export clean, seam-free image
+    return canvas.toDataURL(mimeType, quality)
   } catch (err) {
     // Graceful fallback if canvas is tainted by a non-CORS tile provider
     return toPng(container, {

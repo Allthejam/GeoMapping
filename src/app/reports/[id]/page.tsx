@@ -442,6 +442,9 @@ export default function ArchivedReportDetailPage() {
                 intent: activeReport.managementIntent,
                 userName: user?.displayName || "Authorized Agent",
                 userEmail: user?.email || "",
+                holdingMapSnapshots: activeReport.mapSnapshotUrl && activeReport.siteName
+                  ? { [activeReport.siteName]: activeReport.mapSnapshotUrl }
+                  : {},
               })}
             </FlipBookViewer>
           </div>
@@ -456,6 +459,11 @@ export default function ArchivedReportDetailPage() {
               intent={activeReport.managementIntent}
               userName={user?.displayName || "Authorized Agent"}
               userEmail={user?.email || ""}
+              holdingMapSnapshots={
+                activeReport.mapSnapshotUrl && activeReport.siteName
+                  ? { [activeReport.siteName]: activeReport.mapSnapshotUrl }
+                  : {}
+              }
             />
           </div>
         )}

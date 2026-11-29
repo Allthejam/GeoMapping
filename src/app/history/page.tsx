@@ -418,7 +418,7 @@ export default function HistoryPage() {
                         )}
                       >
                         <div className="relative h-64 w-full bg-muted">
-                          <Image src={item.imageUrl || DEFAULT_FIELD_IMAGE} alt={item.title} fill className="object-cover" />
+                          <Image src={item.imageUrl || DEFAULT_FIELD_IMAGE} alt={item.title} fill className="object-cover" unoptimized={Boolean(item.imageUrl?.startsWith('data:'))} />
                           
                           {/* Selection Checkbox & Field Group Badge */}
                           <div className="absolute top-4 left-4 z-10 flex flex-wrap items-center gap-2">

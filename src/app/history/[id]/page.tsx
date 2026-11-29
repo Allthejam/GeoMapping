@@ -48,7 +48,9 @@ import {
   History,
   MessageSquare,
   Archive,
-  CloudUpload
+  CloudUpload,
+  Crop,
+  Camera
 } from "lucide-react"
 import { useUser, useFirestore, useDoc, useCollection, useStorage } from "@/firebase"
 import { doc, updateDoc, deleteDoc, collection, query, where, getDoc, setDoc, addDoc, limit, getDocs, serverTimestamp } from "firebase/firestore"
@@ -139,6 +141,10 @@ export default function MeasurementDetailPage() {
   const [isSavingSummary, setIsSavingSummary] = useState(false)
   const [isLinkingMode, setIsLinkingMode] = useState(false)
   const [isLinkDialogOpen, setIsLinkDialogOpen] = useState(false)
+  const [isCroppingCover, setIsCroppingCover] = useState(false)
+  const [isSavingCover, setIsSavingCover] = useState(false)
+  const [cropStart, setCropStart] = useState<{ x: number; y: number } | null>(null)
+  const [cropBox, setCropBox] = useState<{ x: number; y: number; width: number; height: number } | null>(null)
 
   const docRef = useMemo(() => (db && user && activeRecordId) ? doc(db, "users", user.uid, "measurements", activeRecordId) : null, [db, user, activeRecordId]);
   const { data: item, loading } = useDoc(docRef);
@@ -768,6 +774,90 @@ export default function MeasurementDetailPage() {
     }
   };
 
+  const handleSaveCoverImage = async (useCrop?: { x: number; y: number; width: number; height: number } | null) => {
+    if (!mapContainerRef.current || !user || !activeRecordId) return;
+    setIsSavingCover(true);
+    setIsCroppingCover(false);
+    setCropBox(null);
+    setCropStart(null);
+
+    try {
+      // Allow DOM to repaint without crop overlay before capturing
+      await new Promise(resolve => setTimeout(resolve, 120));
+
+      const dataUrl = await captureCleanMapSnapshot(mapContainerRef.current, {
+        quality: 0.9,
+        pixelRatio: 2,
+        format: "jpeg",
+        cropRect: useCrop || undefined,
+      });
+
+      let finalImageUrl = dataUrl;
+
+      if (user.uid !== 'demo-user-id' && storage) {
+        try {
+          const sRef = storageRef(storage, `users/${user.uid}/measurements/${activeRecordId}_cover_${Date.now()}.jpg`);
+          await uploadString(sRef, dataUrl, 'data_url');
+          finalImageUrl = await getDownloadURL(sRef);
+        } catch (uploadErr) {
+          console.warn("Storage upload failed, storing compressed cover image directly:", uploadErr);
+        }
+      }
+
+      if (user.uid === 'demo-user-id') {
+        const local = JSON.parse(localStorage.getItem("geo_demo_measurements") || "[]");
+        const updated = local.map((m: any) =>
+          m.id === activeRecordId ? { ...m, imageUrl: finalImageUrl, updatedAt: new Date().toISOString() } : m
+        );
+        localStorage.setItem("geo_demo_measurements", JSON.stringify(updated));
+
+        if (visibleLayerIds.length > 1) {
+          const groupName = subProjectTitle.trim() || editFieldGroup.trim() || item?.fieldGroup || "";
+          const reportId = groupName ? `field_${groupName.toLowerCase().replace(/[^a-z0-9]/g, '_')}` : "";
+          const localReports = JSON.parse(localStorage.getItem("geo_demo_reports") || "[]");
+          const updatedReports = localReports.map((r: any) =>
+            (reportId && r.id === reportId) || (groupName && r.fieldGroup === groupName) || (item?.siteName && r.siteName === item.siteName)
+              ? { ...r, mapSnapshotUrl: finalImageUrl }
+              : r
+          );
+          localStorage.setItem("geo_demo_reports", JSON.stringify(updatedReports));
+        }
+      } else if (db) {
+        await updateDoc(doc(db, "users", user.uid, "measurements", activeRecordId), {
+          imageUrl: finalImageUrl,
+          updatedAt: new Date().toISOString(),
+        });
+
+        // If multi-layer overview, also save as overview cover image on matching siteReport
+        if (visibleLayerIds.length > 1) {
+          const groupName = subProjectTitle.trim() || editFieldGroup.trim() || item?.fieldGroup || "";
+          if (groupName) {
+            const reportId = `field_${groupName.toLowerCase().replace(/[^a-z0-9]/g, '_')}`;
+            await setDoc(doc(db, "users", user.uid, "siteReports", reportId), {
+              mapSnapshotUrl: finalImageUrl,
+            }, { merge: true }).catch(() => {});
+          }
+        }
+      }
+
+      setReportImage(finalImageUrl);
+      toast({
+        title: "Cover & Report Image Saved!",
+        description: visibleLayerIds.length > 1
+          ? "Saved as the cover thumbnail in Survey History and the overview plate for printable reports."
+          : "Updated the cover thumbnail in Survey History and individual parcel image in all reports.",
+      });
+    } catch (e: any) {
+      toast({
+        variant: "destructive",
+        title: "Cover Capture Failed",
+        description: e?.message || "Could not capture cover image.",
+      });
+    } finally {
+      setIsSavingCover(false);
+    }
+  };
+
   if (loading) return <div className="flex-1 flex items-center justify-center min-h-[60vh]"><Loader2 className="h-8 w-8 animate-spin text-primary" /></div>
 
   if (!item) {
@@ -813,6 +903,19 @@ export default function MeasurementDetailPage() {
           </div>
         </div>
         <div className="flex items-center gap-2">
+           <Button
+             variant={isCroppingCover ? "default" : "outline"}
+             className="rounded-xl h-10 gap-2 font-black uppercase text-[10px]"
+             onClick={() => {
+               setIsCroppingCover(prev => !prev);
+               setCropBox(null);
+               setCropStart(null);
+             }}
+             disabled={isSavingCover || showReportPreview}
+           >
+             {isSavingCover ? <Loader2 className="h-4 w-4 animate-spin" /> : <Crop className="h-4 w-4" />}
+             {isCroppingCover ? "Cancel Frame" : "Set Cover Image"}
+           </Button>
            <Button variant={isManualMode ? "default" : "outline"} className="rounded-xl h-10 gap-2 font-black uppercase text-[10px]" onClick={() => setIsManualMode(!isManualMode)}><Pencil className="h-4 w-4" /> {isManualMode ? "Exit Edit" : "Precision Edit"}</Button>
            <Button variant={showReportPreview ? "default" : "outline"} className="rounded-xl h-10 gap-2 font-black uppercase text-[10px]" onClick={async () => {
               if (!showReportPreview && mapContainerRef.current) {
@@ -871,9 +974,160 @@ export default function MeasurementDetailPage() {
                       {isViewLocked ? <Lock className="h-6 w-6 text-white" /> : <Unlock className="h-6 w-6" />}
                    </Button>
                    <div className="h-2" />
-                   <Button variant={showLabels ? "default" : "secondary"} size="icon" className="h-12 w-12 rounded-2xl shadow-2xl backdrop-blur-md pointer-events-auto" onClick={() => setShowLabels(!showLabels)}><Type className="h-6 w-6" /></Button>
-                   <Button variant="secondary" size="icon" className="h-12 w-12 rounded-2xl shadow-2xl backdrop-blur-md pointer-events-auto" onClick={() => setMapType(mapType === 'satellite' ? 'terrain' : 'satellite')}>{mapType === 'satellite' ? <Layers className="h-6 w-6" /> : <ImageIcon className="h-6 w-6" />}</Button>
+                   <Button variant={showLabels ? "default" : "secondary"} size="icon" className="h-12 w-12 rounded-2xl shadow-2xl backdrop-blur-md pointer-events-auto" onClick={() => setShowLabels(!showLabels)} title="Toggle Labels"><Type className="h-6 w-6" /></Button>
+                   <Button variant="secondary" size="icon" className="h-12 w-12 rounded-2xl shadow-2xl backdrop-blur-md pointer-events-auto" onClick={() => setMapType(mapType === 'satellite' ? 'terrain' : 'satellite')} title="Switch Satellite / Map">{mapType === 'satellite' ? <Layers className="h-6 w-6" /> : <ImageIcon className="h-6 w-6" />}</Button>
+                   <Button
+                     variant={isCroppingCover ? "default" : "secondary"}
+                     size="icon"
+                     className={cn(
+                       "h-12 w-12 rounded-2xl shadow-2xl backdrop-blur-md pointer-events-auto",
+                       isCroppingCover && "bg-primary text-white ring-4 ring-primary/30"
+                     )}
+                     onClick={() => {
+                       setIsCroppingCover(prev => !prev);
+                       setCropBox(null);
+                       setCropStart(null);
+                     }}
+                     disabled={isSavingCover}
+                     title="Highlight Area for Cover & Report Image"
+                   >
+                     {isSavingCover ? <Loader2 className="h-6 w-6 animate-spin" /> : <Crop className="h-6 w-6" />}
+                   </Button>
                 </div>
+
+                {/* INTERACTIVE COVER / REPORT IMAGE HIGHLIGHT & CROP OVERLAY */}
+                {isCroppingCover && (
+                  <div
+                    className="absolute inset-0 z-[560] cursor-crosshair select-none touch-none"
+                    style={{ backgroundColor: cropBox ? "transparent" : "rgba(0, 0, 0, 0.35)" }}
+                    onMouseDown={(e) => {
+                      if ((e.target as HTMLElement).closest("button")) return;
+                      const rect = e.currentTarget.getBoundingClientRect();
+                      const x = e.clientX - rect.left;
+                      const y = e.clientY - rect.top;
+                      setCropStart({ x, y });
+                      setCropBox({ x, y, width: 0, height: 0 });
+                    }}
+                    onMouseMove={(e) => {
+                      if (!cropStart) return;
+                      const rect = e.currentTarget.getBoundingClientRect();
+                      const curX = Math.max(0, Math.min(rect.width, e.clientX - rect.left));
+                      const curY = Math.max(0, Math.min(rect.height, e.clientY - rect.top));
+                      setCropBox({
+                        x: Math.min(cropStart.x, curX),
+                        y: Math.min(cropStart.y, curY),
+                        width: Math.abs(curX - cropStart.x),
+                        height: Math.abs(curY - cropStart.y),
+                      });
+                    }}
+                    onMouseUp={() => {
+                      setCropStart(null);
+                    }}
+                    onTouchStart={(e) => {
+                      if ((e.target as HTMLElement).closest("button")) return;
+                      const t = e.touches[0];
+                      const rect = e.currentTarget.getBoundingClientRect();
+                      const x = t.clientX - rect.left;
+                      const y = t.clientY - rect.top;
+                      setCropStart({ x, y });
+                      setCropBox({ x, y, width: 0, height: 0 });
+                    }}
+                    onTouchMove={(e) => {
+                      if (!cropStart) return;
+                      const t = e.touches[0];
+                      const rect = e.currentTarget.getBoundingClientRect();
+                      const curX = Math.max(0, Math.min(rect.width, t.clientX - rect.left));
+                      const curY = Math.max(0, Math.min(rect.height, t.clientY - rect.top));
+                      setCropBox({
+                        x: Math.min(cropStart.x, curX),
+                        y: Math.min(cropStart.y, curY),
+                        width: Math.abs(curX - cropStart.x),
+                        height: Math.abs(curY - cropStart.y),
+                      });
+                    }}
+                    onTouchEnd={() => {
+                      setCropStart(null);
+                    }}
+                  >
+                    {/* Top Instruction Bar */}
+                    <div className="absolute top-4 left-1/2 -translate-x-1/2 z-[580] flex items-center gap-2 bg-slate-950/95 text-white px-4 py-2.5 rounded-2xl shadow-2xl border border-white/15 backdrop-blur-md">
+                      <Crop className="h-4 w-4 text-primary shrink-0" />
+                      <span className="text-[11px] font-black uppercase tracking-wider whitespace-nowrap">
+                        Drag a box to highlight cover area
+                      </span>
+                      <div className="h-4 w-px bg-white/20 mx-1" />
+                      <Button
+                        size="sm"
+                        className="h-7 rounded-lg text-[10px] font-black uppercase bg-primary text-white hover:bg-primary/90 gap-1.5"
+                        onClick={() => handleSaveCoverImage(null)}
+                        disabled={isSavingCover}
+                      >
+                        <Camera className="h-3.5 w-3.5" /> Capture Full View
+                      </Button>
+                      <Button
+                        size="sm"
+                        variant="ghost"
+                        className="h-7 rounded-lg text-[10px] font-black uppercase text-white/70 hover:text-white hover:bg-white/10"
+                        onClick={() => {
+                          setIsCroppingCover(false);
+                          setCropBox(null);
+                          setCropStart(null);
+                        }}
+                      >
+                        Cancel
+                      </Button>
+                    </div>
+
+                    {/* Highlighted Selection Rectangle */}
+                    {cropBox && cropBox.width > 4 && cropBox.height > 4 && (
+                      <div
+                        className="absolute border-2 border-primary rounded-lg pointer-events-none"
+                        style={{
+                          left: cropBox.x,
+                          top: cropBox.y,
+                          width: cropBox.width,
+                          height: cropBox.height,
+                          boxShadow: "0 0 0 9999px rgba(0, 0, 0, 0.58)",
+                        }}
+                      >
+                        <div className="absolute -top-6 left-0 bg-primary text-white text-[9px] font-black uppercase px-2 py-0.5 rounded shadow">
+                          Cover Frame ({Math.round(cropBox.width)} × {Math.round(cropBox.height)})
+                        </div>
+                      </div>
+                    )}
+
+                    {/* Confirm Action Bar after Drag */}
+                    {cropBox && !cropStart && cropBox.width >= 30 && cropBox.height >= 30 && (
+                      <div
+                        className="absolute z-[590] flex items-center gap-2 bg-slate-950/95 text-white p-2 rounded-xl shadow-2xl border border-primary/50"
+                        style={{
+                          left: Math.max(12, cropBox.x),
+                          top: Math.min(cropBox.y + cropBox.height + 10, 520),
+                        }}
+                      >
+                        <Button
+                          size="sm"
+                          className="h-8 rounded-lg bg-emerald-600 hover:bg-emerald-700 text-white text-[10px] font-black uppercase gap-1.5"
+                          onClick={() => handleSaveCoverImage(cropBox)}
+                          disabled={isSavingCover}
+                        >
+                          <CheckCircle2 className="h-3.5 w-3.5" /> Save as Cover &amp; Report Image
+                        </Button>
+                        <Button
+                          size="sm"
+                          variant="secondary"
+                          className="h-8 rounded-lg text-[10px] font-black uppercase"
+                          onClick={() => {
+                            setCropBox(null);
+                            setCropStart(null);
+                          }}
+                        >
+                          Redraw
+                        </Button>
+                      </div>
+                    )}
+                  </div>
+                )}
                 {isViewLocked && (
                   <div className="absolute top-6 left-6 z-[500] pointer-events-none animate-in fade-in zoom-in-95 duration-200">
                      <Badge className="bg-primary/95 text-white backdrop-blur-md border-2 border-white/20 px-4 py-2 font-black uppercase text-[10px] tracking-widest flex items-center gap-2 shadow-2xl">
