@@ -234,23 +234,67 @@ export default function MeasurementDetailPage() {
     }
   }, [item, isInternalSyncing, hasInitializedLayers, activeRecordId]);
 
+  // Auto-populate subProjectTitle when multiple layers are visible if not already typed
   useEffect(() => {
-    if (visibleLayerIds.length === 1 && db && user && user.uid !== 'demo-user-id') {
-       const targetId = visibleLayerIds[0];
-       const target = projectLayers?.find(l => l.id === targetId);
-       if (target) {
-          const summaryId = `${target.siteName}_${target.title}`.replace(/[^a-zA-Z0-9]/g, '_');
-          getDoc(doc(db, "users", user.uid, "siteSummaries", summaryId)).then(snap => {
-            if (snap.exists()) {
-              const data = snap.data();
-              setCurrentUsage(data.currentUsage || "");
-              setManagementIntent(data.managementIntent || "");
-              setProfessionalOverview(data.professionalOverview || "");
-            }
-          });
-       }
+    if (visibleLayerIds.length > 1 && !subProjectTitle.trim()) {
+      const candidate = item?.fieldGroup || editFieldGroup || (item?.title ? item.title.replace(/\s*(perimeter|working|plowable|obstacle).*$/i, '').trim() : "");
+      if (candidate) {
+        setSubProjectTitle(candidate);
+      }
     }
-  }, [visibleLayerIds.length, db, user, projectLayers]);
+  }, [visibleLayerIds.length, item?.fieldGroup, item?.title, editFieldGroup, subProjectTitle]);
+
+  useEffect(() => {
+    if (db && user) {
+      if (visibleLayerIds.length === 1) {
+        const targetId = visibleLayerIds[0];
+        const target = projectLayers?.find(l => l.id === targetId);
+        if (target) {
+          const summaryId = `${target.siteName}_${target.title}`.replace(/[^a-zA-Z0-9]/g, '_');
+          if (user.uid === 'demo-user-id') {
+            const local = JSON.parse(localStorage.getItem("geo_demo_summaries") || "{}");
+            if (local[summaryId]) {
+              setCurrentUsage(local[summaryId].currentUsage || "");
+              setManagementIntent(local[summaryId].managementIntent || "");
+              setProfessionalOverview(local[summaryId].professionalOverview || "");
+            }
+          } else {
+            getDoc(doc(db, "users", user.uid, "siteSummaries", summaryId)).then(snap => {
+              if (snap.exists()) {
+                const data = snap.data();
+                setCurrentUsage(data.currentUsage || "");
+                setManagementIntent(data.managementIntent || "");
+                setProfessionalOverview(data.professionalOverview || "");
+              }
+            }).catch(() => {});
+          }
+        }
+      } else if (visibleLayerIds.length > 1) {
+        const candidateTitle = subProjectTitle.trim() || item?.fieldGroup || editFieldGroup || "";
+        const targetSite = editSiteName.trim() || item?.siteName || "General Holding";
+        if (candidateTitle) {
+          const summaryId = `${targetSite}_${candidateTitle}`.replace(/[^a-zA-Z0-9]/g, '_');
+          if (user.uid === 'demo-user-id') {
+            const local = JSON.parse(localStorage.getItem("geo_demo_summaries") || "{}");
+            if (local[summaryId]) {
+              setCurrentUsage(prev => prev || local[summaryId].currentUsage || "");
+              setManagementIntent(prev => prev || local[summaryId].managementIntent || "");
+              setProfessionalOverview(prev => prev || local[summaryId].professionalOverview || "");
+            }
+          } else {
+            getDoc(doc(db, "users", user.uid, "siteSummaries", summaryId)).then(snap => {
+              if (snap.exists()) {
+                const data = snap.data();
+                setCurrentUsage(prev => prev || data.currentUsage || "");
+                setManagementIntent(prev => prev || data.managementIntent || "");
+                setProfessionalOverview(prev => prev || data.professionalOverview || "");
+              }
+            }).catch(() => {});
+          }
+        }
+      }
+    }
+  }, [visibleLayerIds.length, db, user, projectLayers, subProjectTitle, item?.fieldGroup]);
 
   const handleUpdateRecord = async () => {
     if (!db || !user || !activeRecordId) return;
@@ -267,7 +311,7 @@ export default function MeasurementDetailPage() {
         }
       }
 
-      const finalFieldGroup = editFieldGroup.trim() || (isLinkingMode ? (subProjectTitle.trim() || editTitle.trim() || "Field 15") : "");
+      const finalFieldGroup = subProjectTitle.trim() || editFieldGroup.trim() || item?.fieldGroup || (visibleLayerIds.length > 1 ? (editTitle.trim().replace(/\s*(perimeter|working|plowable|obstacle).*$/i, '').trim() || "Field 14") : "");
 
       const primaryPayload = {
         title: editTitle,
@@ -292,7 +336,7 @@ export default function MeasurementDetailPage() {
         let updated = local.map((m: any) => m.id === activeRecordId ? { ...m, ...primaryPayload } : m);
 
         // If multiple areas selected and linking as a project:
-        if (visibleLayerIds.length > 1 && (isLinkingMode || finalFieldGroup)) {
+        if (visibleLayerIds.length > 1) {
           const otherIds = visibleLayerIds.filter(id => id !== activeRecordId);
           updated = updated.map((m: any) => {
             if (otherIds.includes(m.id)) {
@@ -363,7 +407,7 @@ export default function MeasurementDetailPage() {
         await updateDoc(doc(db, "users", user.uid, "measurements", activeRecordId), primaryPayload);
 
         // If multiple areas selected in Project Hierarchy and linking as a project:
-        if (visibleLayerIds.length > 1 && (isLinkingMode || finalFieldGroup)) {
+        if (visibleLayerIds.length > 1) {
           const otherIds = visibleLayerIds.filter(id => id !== activeRecordId);
           if (otherIds.length > 0) {
             await Promise.all(
@@ -449,10 +493,10 @@ export default function MeasurementDetailPage() {
         }
       }
 
-      if (visibleLayerIds.length > 1 && (isLinkingMode || finalFieldGroup)) {
+      if (visibleLayerIds.length > 1) {
         toast({ 
           title: "Project & Record Finalized!", 
-          description: `Linked ${visibleLayerIds.length} areas together into project "${finalFieldGroup}".` 
+          description: `Linked ${visibleLayerIds.length} areas together into project "${finalFieldGroup}" and saved to Reports Vault.` 
         });
         setIsLinkingMode(false);
       } else {
@@ -498,16 +542,150 @@ export default function MeasurementDetailPage() {
         const target = projectLayers?.find(l => l.id === targetId);
         if (target) {
           const summaryId = `${target.siteName}_${target.title}`.replace(/[^a-zA-Z0-9]/g, '_');
+          if (user.uid === 'demo-user-id') {
+            const local = JSON.parse(localStorage.getItem("geo_demo_summaries") || "{}");
+            local[summaryId] = {
+              siteName: target.siteName, title: target.title,
+              currentUsage, managementIntent, professionalOverview,
+              updatedAt: new Date().toISOString()
+            };
+            localStorage.setItem("geo_demo_summaries", JSON.stringify(local));
+          } else {
+            await setDoc(doc(db, "users", user.uid, "siteSummaries", summaryId), {
+              siteName: target.siteName, title: target.title,
+              currentUsage, managementIntent, professionalOverview,
+              updatedAt: new Date().toISOString()
+            }, { merge: true });
+            
+            if (lockedViewport) {
+               await updateDoc(doc(db, "users", user.uid, "measurements", targetId), viewportData);
+            }
+          }
+          if (showToast) toast({ title: "Site Profile Updated" });
+        }
+      } else if (visibleLayerIds.length > 1) {
+        // Multi-Layer Linked Project Audit Commit
+        const targetTitle = subProjectTitle.trim() || editFieldGroup.trim() || item.fieldGroup || (item.title ? item.title.replace(/\s*(perimeter|working|plowable|obstacle).*$/i, '').trim() : "Field 14");
+        const primarySite = editSiteName.trim() || item.siteName || "General Holding";
+        const summaryId = `${primarySite}_${targetTitle}`.replace(/[^a-zA-Z0-9]/g, '_');
+        const reportId = `field_${targetTitle.toLowerCase().replace(/[^a-z0-9]/g, '_')}`;
+
+        // 1. Save summary document
+        if (user.uid === 'demo-user-id') {
+          const local = JSON.parse(localStorage.getItem("geo_demo_summaries") || "{}");
+          local[summaryId] = {
+            siteName: primarySite, title: targetTitle,
+            currentUsage, managementIntent, professionalOverview,
+            updatedAt: new Date().toISOString()
+          };
+          localStorage.setItem("geo_demo_summaries", JSON.stringify(local));
+        } else {
           await setDoc(doc(db, "users", user.uid, "siteSummaries", summaryId), {
-            siteName: target.siteName, title: target.title,
+            siteName: primarySite, title: targetTitle,
             currentUsage, managementIntent, professionalOverview,
             updatedAt: new Date().toISOString()
           }, { merge: true });
-          
-          if (lockedViewport) {
-             await updateDoc(doc(db, "users", user.uid, "measurements", targetId), viewportData);
+        }
+
+        // 2. Build and archive Report to siteReports
+        const allLinkedIds = Array.from(new Set([activeRecordId, ...visibleLayerIds]));
+        let gross = 0, working = 0, obstacle = 0;
+        const reportItems = allLinkedIds.map(lid => {
+          if (lid === activeRecordId) {
+            const r = editRole || 'perimeter';
+            const val = editCoords.length > 0 && item?.type === 'area' ? calculateArea(editCoords) : (Number(item?.value) || 0);
+            if (r === 'perimeter') gross += val;
+            else if (r === 'working') working += val;
+            else if (r === 'obstacle') obstacle += val;
+            return {
+              id: activeRecordId,
+              title: editTitle.trim() || item?.title || "Parcel",
+              siteName: primarySite,
+              fieldGroup: targetTitle,
+              role: r,
+              classification: editClassification || item?.classification || "Arable",
+              value: val,
+              type: item?.type || "area",
+              boundaryColor: editColor || (r === 'perimeter' ? '#000000' : r === 'obstacle' ? '#dc2626' : '#16a34a'),
+              coords: editCoords.length > 0 ? editCoords : (item?.coords || []),
+              description: editDescription || item?.description || ""
+            };
+          } else {
+            const otherLayer = projectLayers?.find(l => l.id === lid);
+            const r = otherLayer?.role || (editRole === 'perimeter' ? 'working' : 'perimeter');
+            const val = Number(otherLayer?.value) || 0;
+            if (r === 'perimeter') gross += val;
+            else if (r === 'working') working += val;
+            else if (r === 'obstacle') obstacle += val;
+            return {
+              id: lid,
+              title: otherLayer?.title || "Parcel",
+              siteName: primarySite,
+              fieldGroup: targetTitle,
+              role: r,
+              classification: otherLayer?.classification || "Arable",
+              value: val,
+              type: otherLayer?.type || "area",
+              boundaryColor: otherLayer?.boundaryColor || (r === 'perimeter' ? '#000000' : r === 'obstacle' ? '#dc2626' : '#16a34a'),
+              coords: otherLayer?.coords || [],
+              description: otherLayer?.description || ""
+            };
           }
-          if (showToast) toast({ title: "Site Profile Updated" });
+        });
+
+        const net = working > 0 ? Math.max(0, working - obstacle) : Math.max(0, gross - obstacle);
+        const baseline = gross > 0 ? gross : working;
+        const efficiency = baseline > 0 ? (net / baseline) * 100 : 0;
+
+        const reportData = {
+          id: reportId,
+          reportTitle: `${targetTitle} Cadastral Field Audit`,
+          siteName: primarySite,
+          fieldGroup: targetTitle,
+          currentUsage: currentUsage || "Unified Agricultural Field Complex",
+          managementIntent: managementIntent || "Precision Boundary & Workable Zone Management",
+          professionalOverview: professionalOverview || `Comprehensive multi-component field audit for ${targetTitle}.`,
+          timestamp: user.uid === 'demo-user-id' ? new Date().toISOString() : serverTimestamp(),
+          auditData: { gross, working, obstacle, net, efficiency, siteCount: 1, totalComponents: allLinkedIds.length },
+          projectNames: [primarySite],
+          holdings: [{ name: primarySite, gross, working, obstacle, net, efficiency, items: reportItems }]
+        };
+
+        if (user.uid === 'demo-user-id') {
+          const localReports = JSON.parse(localStorage.getItem("geo_demo_reports") || "[]");
+          const existingIdx = localReports.findIndex((r: any) => r.id === reportId || r.fieldGroup === targetTitle);
+          if (existingIdx >= 0) localReports[existingIdx] = { ...localReports[existingIdx], ...reportData };
+          else localReports.unshift(reportData);
+          localStorage.setItem("geo_demo_reports", JSON.stringify(localReports));
+
+          const localMeas = JSON.parse(localStorage.getItem("geo_demo_measurements") || "[]");
+          const updatedMeas = localMeas.map((m: any) => allLinkedIds.includes(m.id) ? { ...m, fieldGroup: targetTitle, updatedAt: new Date().toISOString() } : m);
+          localStorage.setItem("geo_demo_measurements", JSON.stringify(updatedMeas));
+        } else {
+          await setDoc(doc(db, "users", user.uid, "siteReports", reportId), reportData, { merge: true });
+
+          await Promise.all(
+            allLinkedIds.map(lid => {
+              const otherLayer = projectLayers?.find(l => l.id === lid);
+              const otherRole = lid === activeRecordId ? editRole : (otherLayer?.role || (editRole === 'perimeter' ? 'working' : 'perimeter'));
+              const otherColor = lid === activeRecordId ? editColor : (otherRole === 'perimeter' ? '#000000' : otherRole === 'obstacle' ? '#dc2626' : '#16a34a');
+              return updateDoc(doc(db, "users", user.uid, "measurements", lid), {
+                fieldGroup: targetTitle,
+                siteName: primarySite,
+                role: otherRole,
+                boundaryColor: otherColor,
+                updatedAt: new Date().toISOString()
+              });
+            })
+          );
+        }
+
+        setEditFieldGroup(targetTitle);
+        if (showToast) {
+          toast({ 
+            title: "Site Profile & Report Archived!", 
+            description: `Saved "${targetTitle}" (${allLinkedIds.length} areas) to Reports Vault.` 
+          });
         }
       }
     } finally { setIsSavingSummary(false); }

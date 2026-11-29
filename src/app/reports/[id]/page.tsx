@@ -107,16 +107,25 @@ export default function ArchivedReportDetailPage() {
     if (user?.uid === 'demo-user-id' && demoReport) return demoReport
     if (rawReport) return rawReport
 
-    // Check if reportId corresponds to a fieldGroup in measurements
+    // Check if reportId corresponds to a fieldGroup or common field prefix in measurements
     const cleanId = reportId.toLowerCase()
     const matchingParcels = activeMeasurementsList.filter((m: any) => {
-      if (!m.fieldGroup || typeof m.fieldGroup !== 'string') return false
-      const fieldGroupId = `field_${m.fieldGroup.toLowerCase().replace(/[^a-z0-9]/g, '_')}`
-      return fieldGroupId === cleanId || m.fieldGroup.toLowerCase() === cleanId
+      if (m.fieldGroup && typeof m.fieldGroup === 'string') {
+        const fieldGroupId = `field_${m.fieldGroup.toLowerCase().replace(/[^a-z0-9]/g, '_')}`
+        if (fieldGroupId === cleanId || m.fieldGroup.toLowerCase() === cleanId) return true
+      }
+      if (m.title && typeof m.title === 'string') {
+        const match = m.title.match(/^(Field\s*\d+)/i)
+        if (match && match[1]) {
+          const autoId = `field_${match[1].toLowerCase().replace(/[^a-z0-9]/g, '_')}`
+          if (autoId === cleanId || match[1].toLowerCase() === cleanId) return true
+        }
+      }
+      return false
     })
 
     if (matchingParcels.length > 0) {
-      const fieldGroup = matchingParcels[0].fieldGroup
+      const fieldGroup = matchingParcels[0].fieldGroup || matchingParcels[0].title.match(/^(Field\s*\d+)/i)?.[1] || "Field 14"
       const siteName = matchingParcels[0].siteName || "General Holding"
       const gross = matchingParcels.filter((i: any) => i.role === 'perimeter' && i.type === 'area').reduce((acc: number, i: any) => acc + (Number(i.value) || 0), 0)
       const working = matchingParcels.filter((i: any) => i.role === 'working' && i.type === 'area').reduce((acc: number, i: any) => acc + (Number(i.value) || 0), 0)

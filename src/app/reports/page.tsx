@@ -150,6 +150,20 @@ export default function ReportsVaultPage() {
       }
     })
 
+    // Also cluster measurements sharing common field names (e.g. Field 14 perimeter, Field 14A, Field 14B)
+    activeMeasurementsList.forEach(m => {
+      if (!m.fieldGroup && m.title) {
+        const match = m.title.match(/^(Field\s*\d+)/i)
+        if (match && match[1]) {
+          const autoGroup = match[1].replace(/field\s*/i, 'Field ')
+          if (!groups[autoGroup]) groups[autoGroup] = []
+          if (!groups[autoGroup].some((x: any) => x.id === m.id)) {
+            groups[autoGroup].push(m)
+          }
+        }
+      }
+    })
+
     const synthesized: any[] = []
 
     Object.entries(groups).forEach(([groupName, items]) => {
