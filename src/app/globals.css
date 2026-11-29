@@ -49,24 +49,16 @@
   outline: none;
 }
 
+/* Override Leaflet 1.9's mix-blend-mode: plus-lighter which causes bright box grids on overlapping tiles */
+.leaflet-container img.leaflet-tile,
 .leaflet-tile {
-  /* Prevent hairline gaps and improve rendering */
-  outline: 1px solid transparent;
-  -webkit-backface-visibility: hidden;
-  backface-visibility: hidden;
-  image-rendering: -webkit-optimize-contrast;
-  image-rendering: crisp-edges;
-  transform-style: flat !important;
-}
-
-.leaflet-tile-container {
-  transform-style: flat !important;
-}
-
-.leaflet-tile-container img {
+  mix-blend-mode: normal !important;
+  outline: none !important;
+  border: none !important;
   max-width: none !important;
   max-height: none !important;
   padding: 0 !important;
+  margin: 0 !important;
 }
 
 /* --- PROFESSIONAL ISO 216 A4 PAGINATION --- */

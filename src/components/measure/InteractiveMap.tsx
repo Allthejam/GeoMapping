@@ -8,8 +8,8 @@ import { useSidebar } from '@/components/ui/sidebar';
 import { cn } from '@/lib/utils';
 
 // Global Leaflet subpixel seam eradication patch
-// Enforces a 1.5px overlap between adjacent tiles so GPU compositor floating-point rounding
-// never reveals gaps/lines between tiles on screen or in canvas snapshots
+// Forces mixBlendMode: normal (overriding Leaflet 1.9's plus-lighter) and a clean 1px overlap
+// so adjacent tiles stitch seamlessly with zero dark gaps and zero glowing grid lines
 if (typeof window !== 'undefined' && L && L.GridLayer) {
   if (!(L.GridLayer.prototype as any)._hasNoGapPatch) {
     (L.GridLayer.prototype as any)._hasNoGapPatch = true;
@@ -20,8 +20,9 @@ if (typeof window !== 'undefined' && L && L.GridLayer) {
           originalInitTile.call(this, tile);
         }
         const tileSize = this.getTileSize();
-        tile.style.width = (tileSize.x + 1.5) + 'px';
-        tile.style.height = (tileSize.y + 1.5) + 'px';
+        tile.style.width = (tileSize.x + 1) + 'px';
+        tile.style.height = (tileSize.y + 1) + 'px';
+        tile.style.mixBlendMode = 'normal';
         tile.style.maxWidth = 'none';
         tile.style.maxHeight = 'none';
       }

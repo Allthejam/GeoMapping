@@ -8,10 +8,23 @@ export interface CaptureMapOptions {
   filter?: (node: HTMLElement) => boolean
 }
 
+function loadImage(src: string): Promise<HTMLImageElement> {
+  return new Promise((resolve, reject) => {
+    const img = new Image()
+    img.crossOrigin = "anonymous"
+    img.onload = () => resolve(img)
+    img.onerror = (err) => reject(err)
+    img.src = src
+  })
+}
+
 /**
- * Captures a seamless, professional high-resolution snapshot of a Leaflet map container.
- * Eliminates all vertical and horizontal tile seams, grid artifacts, and subpixel rounding gaps
- * caused by SVG foreignObject rasterization in high-DPI displays and Chromium engines.
+ * Captures a seamless, high-resolution snapshot of a Leaflet map container.
+ *
+ * Renders the satellite/terrain tiles directly onto a native HTML5 2D canvas using
+ * integer coordinates and standard `source-over` compositing (completely bypassing
+ * SVG foreignObject subpixel rounding and Leaflet's `plus-lighter` blend mode),
+ * then composites the vector polygons, pins, and area labels cleanly on top.
  */
 export async function captureCleanMapSnapshot(
   container: HTMLElement,
@@ -19,30 +32,136 @@ export async function captureCleanMapSnapshot(
 ): Promise<string> {
   if (!container) throw new Error("Map container element not provided")
 
-  // 1. Locate all tile images inside the container
-  const tiles = Array.from(container.querySelectorAll<HTMLImageElement>(".leaflet-tile"))
-  const originalInlineStyles: Array<{ el: HTMLImageElement; width: string; height: string; outline: string }> = []
+  const scale = options.pixelRatio ?? 2
+  const quality = options.quality ?? 0.95
+  const containerRect = container.getBoundingClientRect()
 
-  // 2. Temporarily expand tile dimensions by 2.5px to guarantee 100% gapless tile overlap during rasterization
-  tiles.forEach((tile) => {
-    originalInlineStyles.push({
-      el: tile,
-      width: tile.style.width,
-      height: tile.style.height,
-      outline: tile.style.outline,
-    })
-    const curW = parseFloat(tile.style.width) || tile.offsetWidth || 256
-    const curH = parseFloat(tile.style.height) || tile.offsetHeight || 256
-    tile.style.width = `${curW + 2.5}px`
-    tile.style.height = `${curH + 2.5}px`
-    tile.style.maxWidth = "none"
-    tile.style.maxHeight = "none"
-  })
+  // Fallback if container has no layout dimensions
+  if (containerRect.width === 0 || containerRect.height === 0) {
+    return toPng(container, { quality, pixelRatio: scale, fontEmbedCSS: "" })
+  }
 
   try {
-    const dataUrl = await toPng(container, {
-      quality: options.quality ?? 0.95,
-      pixelRatio: options.pixelRatio ?? 2,
+    const canvas = document.createElement("canvas")
+    canvas.width = Math.round(containerRect.width * scale)
+    canvas.height = Math.round(containerRect.height * scale)
+
+    const ctx = canvas.getContext("2d")
+    if (!ctx) throw new Error("Canvas 2D context unavailable")
+
+    ctx.fillStyle = "#1e293b"
+    ctx.fillRect(0, 0, canvas.width, canvas.height)
+    ctx.globalCompositeOperation = "source-over"
+    ctx.imageSmoothingEnabled = true
+    ctx.imageSmoothingQuality = "high"
+
+    // 1. Stitch all visible, loaded Leaflet tiles directly onto the 2D canvas
+    const tiles = Array.from(container.querySelectorAll<HTMLImageElement>(".leaflet-tile"))
+    let drawnTiles = 0
+
+    for (const tile of tiles) {
+      if (!tile.complete || tile.naturalWidth === 0 || tile.naturalHeight === 0) continue
+
+      const tileStyle = window.getComputedStyle(tile)
+      if (
+        tileStyle.visibility === "hidden" ||
+        tileStyle.display === "none" ||
+        parseFloat(tileStyle.opacity) <= 0
+      ) {
+        continue
+      }
+
+      // Skip tiles belonging to a hidden or faded-out layer
+      const layerEl = tile.closest(".leaflet-layer") as HTMLElement | null
+      if (layerEl) {
+        const layerStyle = window.getComputedStyle(layerEl)
+        if (layerStyle.display === "none" || parseFloat(layerStyle.opacity) <= 0) {
+          continue
+        }
+      }
+
+      const tileRect = tile.getBoundingClientRect()
+      if (
+        tileRect.width <= 0 ||
+        tileRect.height <= 0 ||
+        tileRect.right < containerRect.left ||
+        tileRect.left > containerRect.right ||
+        tileRect.bottom < containerRect.top ||
+        tileRect.top > containerRect.bottom
+      ) {
+        continue
+      }
+
+      // Snap to integer pixels with a 1px source-over overlap to guarantee zero seams and zero grid lines
+      const dx = Math.floor((tileRect.left - containerRect.left) * scale)
+      const dy = Math.floor((tileRect.top - containerRect.top) * scale)
+      const dw = Math.ceil(tileRect.width * scale) + 1
+      const dh = Math.ceil(tileRect.height * scale) + 1
+
+      ctx.drawImage(tile, dx, dy, dw, dh)
+      drawnTiles++
+    }
+
+    if (drawnTiles === 0) {
+      throw new Error("No canvas-drawable tiles found; falling back to DOM capture")
+    }
+
+    // 2. Capture only the transparent vector/marker/label overlays (excluding tile pane & UI controls)
+    const bgTargets: Array<{ el: HTMLElement; prevBg: string; prevBgPriority: string }> = []
+    const makeTransparent = (el: HTMLElement | null) => {
+      if (!el) return
+      bgTargets.push({
+        el,
+        prevBg: el.style.getPropertyValue("background"),
+        prevBgPriority: el.style.getPropertyPriority("background"),
+      })
+      el.style.setProperty("background", "transparent", "important")
+    }
+
+    makeTransparent(container)
+    makeTransparent(container.firstElementChild as HTMLElement | null)
+    makeTransparent(container.querySelector(".leaflet-container") as HTMLElement | null)
+
+    let overlayDataUrl = ""
+    try {
+      overlayDataUrl = await toPng(container, {
+        quality,
+        pixelRatio: scale,
+        fontEmbedCSS: "",
+        backgroundColor: "transparent",
+        filter: (node: HTMLElement) => {
+          if (options.filter && !options.filter(node)) return false
+          if (node.tagName === "SCRIPT") return false
+          if (node.classList?.contains("leaflet-tile-pane")) return false
+          if (node.classList?.contains("leaflet-control-zoom")) return false
+          if (node.classList?.contains("leaflet-control-attribution")) return false
+          if (node.classList?.contains("leaflet-control")) return false
+          return true
+        },
+      })
+    } finally {
+      // Restore backgrounds immediately
+      bgTargets.forEach(({ el, prevBg, prevBgPriority }) => {
+        if (prevBg) {
+          el.style.setProperty("background", prevBg, prevBgPriority)
+        } else {
+          el.style.removeProperty("background")
+        }
+      })
+    }
+
+    if (overlayDataUrl) {
+      const overlayImg = await loadImage(overlayDataUrl)
+      ctx.drawImage(overlayImg, 0, 0, canvas.width, canvas.height)
+    }
+
+    // 3. Export clean, seam-free PNG
+    return canvas.toDataURL("image/png", quality)
+  } catch (err) {
+    // Graceful fallback if canvas is tainted by a non-CORS tile provider
+    return toPng(container, {
+      quality,
+      pixelRatio: scale,
       fontEmbedCSS: "",
       filter: (node: HTMLElement) => {
         if (options.filter && !options.filter(node)) return false
@@ -52,14 +171,6 @@ export async function captureCleanMapSnapshot(
         if (node.classList?.contains("leaflet-control")) return false
         return true
       },
-    })
-    return dataUrl
-  } finally {
-    // 3. Restore original styles so the interactive live map returns to normal layout
-    originalInlineStyles.forEach(({ el, width, height, outline }) => {
-      el.style.width = width
-      el.style.height = height
-      el.style.outline = outline
     })
   }
 }
