@@ -518,8 +518,8 @@ export function EstateBookReport({
                         <p className="text-[10px] font-medium text-gray-500 mt-1">Audit Role: {parcel.role || 'working'}</p>
                       </div>
                       <div>
-                        <p className="text-[9px] font-black uppercase opacity-40 mb-1">Recorded Vertices</p>
-                        <p className="text-lg font-black">{coordCount} GPS Coordinates</p>
+                        <p className="text-[9px] font-black uppercase opacity-40 mb-1">Field Group</p>
+                        <p className="text-lg font-black uppercase">{parcel.fieldGroup || holding.name}</p>
                         <p className="text-[10px] font-medium text-gray-500 mt-1">
                           {parcel.timestamp ? format(new Date(parcel.timestamp.toDate?.() || parcel.timestamp), 'MMM d, yyyy') : 'Archived'}
                         </p>
@@ -556,54 +556,24 @@ export function EstateBookReport({
                     )}
 
                     {/* Surveyor Notes / AI Insights */}
-                    <div className="grid grid-cols-2 gap-6">
+                    <div className="space-y-4">
                       <div className="space-y-2">
-                        <p className="text-[9px] font-black uppercase tracking-widest text-gray-400">Technician Observations</p>
-                        <div className="bg-gray-50 p-4 rounded-xl border border-black/5 min-h-[90px]">
-                          <p className="text-xs font-medium leading-relaxed italic text-gray-700">
-                            {parcel.description ? `"${parcel.description}"` : "No specific field obstacles or anomalous topography noted by surveyor."}
+                        <p className="text-[9px] font-black uppercase tracking-widest text-gray-400">Technician Observations &amp; Remarks</p>
+                        <div className="bg-gray-50 p-5 rounded-xl border border-black/10">
+                          <p className="text-xs font-medium leading-relaxed italic text-gray-800 whitespace-pre-line break-words">
+                            {parcel.description ? parcel.description : "No specific field obstacles or anomalous topography noted by surveyor."}
                           </p>
                         </div>
                       </div>
                       <div className="space-y-2">
                         <p className="text-[9px] font-black uppercase tracking-widest text-primary flex items-center gap-1">
-                          <Sparkles className="h-3 w-3" /> Technical Characterization
+                          <Sparkles className="h-3 w-3" /> Technical Characterization &amp; AI Spatial Metric
                         </p>
-                        <div className="bg-primary/5 p-4 rounded-xl border border-primary/10 min-h-[90px]">
-                          <p className="text-xs font-medium leading-relaxed text-gray-800">
+                        <div className="bg-primary/5 p-5 rounded-xl border border-primary/15">
+                          <p className="text-xs font-medium leading-relaxed text-gray-800 whitespace-pre-line break-words">
                             {parcel.aiInsight || "Standard perimeter geometry with stable boundary alignment suitable for mechanized field equipment."}
                           </p>
                         </div>
-                      </div>
-                    </div>
-
-                    {/* Sample Boundary Coordinates Table */}
-                    <div className="space-y-2">
-                      <div className="flex justify-between items-center">
-                        <p className="text-[9px] font-black uppercase tracking-widest text-gray-400">Boundary Vertex Log (WGS-84 Datum)</p>
-                        <span className="text-[8px] font-bold text-gray-400">Showing primary perimeter points</span>
-                      </div>
-                      <div className="border border-black/10 rounded-xl overflow-hidden">
-                        <table className="w-full text-left border-collapse text-[10px]">
-                          <thead className="bg-gray-100 font-black uppercase text-[8px] tracking-wider text-gray-600">
-                            <tr>
-                              <th className="px-3 py-1.5">Vertex #</th>
-                              <th className="px-3 py-1.5">Latitude (WGS 84)</th>
-                              <th className="px-3 py-1.5">Longitude (WGS 84)</th>
-                              <th className="px-3 py-1.5 text-right">Elevation (m)</th>
-                            </tr>
-                          </thead>
-                          <tbody>
-                            {sampleCoords.map((c, cIdx) => (
-                              <tr key={cIdx} className={cn(cIdx % 2 === 0 ? "bg-white" : "bg-gray-50", "border-b border-black/5 font-mono")}>
-                                <td className="px-3 py-1.5 font-sans font-bold">{cIdx + 1}</td>
-                                <td className="px-3 py-1.5">{c.lat.toFixed(6)}° N</td>
-                                <td className="px-3 py-1.5">{c.lng.toFixed(6)}° E</td>
-                                <td className="px-3 py-1.5 text-right font-sans">{c.alt ? `${c.alt.toFixed(1)}m` : '—'}</td>
-                              </tr>
-                            ))}
-                          </tbody>
-                        </table>
                       </div>
                     </div>
                   </section>

@@ -165,17 +165,17 @@ export function getEstateBookPages({
   );
 
   // =========================================================================
-  // PAGE 2+: EXECUTIVE SYNTHESIS NARRATIVE (Strictly Paginated, No Scrolling)
+  // PAGE 2+: EXECUTIVE SYNTHESIS NARRATIVE (Strictly Paginated, No Clipping)
   // =========================================================================
-  const overviewPages = splitTextIntoPages(
-    overview || "Comprehensive survey characterization pending agent narrative generation. Multi-sector boundaries verified against WGS-84 reference ellipsoid and geodetic GPS datum.",
-    520
-  );
+  const overviewText =
+    overview ||
+    "Comprehensive survey characterization pending agent narrative generation. Multi-sector boundaries verified against WGS-84 reference ellipsoid and geodetic GPS datum.";
+  const overviewPages = splitTextIntoPages(overviewText, 380);
 
   overviewPages.forEach((chunk, pageIdx) => {
     pages.push(
       <div key={`page-overview-${pageIdx}`} className="h-full flex flex-col justify-between overflow-hidden bg-white select-none">
-        <header className="flex justify-between items-end border-b-2 border-black pb-2.5 mb-4">
+        <header className="flex justify-between items-end border-b-2 border-black pb-2 mb-3">
           <div>
             <p className="text-[8px] font-black uppercase tracking-[0.3em] text-primary">Executive Summary</p>
             <h2 className="text-lg font-black uppercase tracking-tight font-headline">
@@ -187,32 +187,32 @@ export function getEstateBookPages({
           </span>
         </header>
 
-        <section className="space-y-4 flex-1 overflow-hidden">
-          <div className="space-y-2">
+        <section className="space-y-3 flex-1 overflow-hidden">
+          <div className="space-y-1.5">
             <h3 className="text-[10px] font-black uppercase tracking-[0.3em] border-b border-black/5 pb-1 flex items-center justify-between">
               <span>Land Characterization Narrative</span>
               <Sparkles className="h-3.5 w-3.5 text-primary" />
             </h3>
-            <div className="bg-gray-50 p-6 border-l-[8px] border-black rounded-r-xl shadow-sm">
-              <p className="text-xs sm:text-sm font-medium leading-relaxed italic text-gray-800 break-words">
-                "{chunk}"
+            <div className="bg-gray-50 p-4 border-l-[6px] border-black rounded-r-xl shadow-sm">
+              <p className="text-[11px] sm:text-xs font-medium leading-relaxed italic text-gray-800 break-words whitespace-pre-line">
+                {chunk}
               </p>
             </div>
           </div>
 
-          {pageIdx === 0 && (
-            <div className="grid grid-cols-2 gap-3 pt-2">
-              <div className="bg-black text-white p-4 rounded-xl space-y-2 text-xs">
-                <p className="text-[8px] font-black uppercase tracking-widest text-primary">WGS-84 Spatial Datum</p>
-                <p className="text-xs font-bold leading-relaxed">
-                  Geodesic ellipsoidal integration across {summary.totalComponents} cadastral components.
+          {pageIdx === overviewPages.length - 1 && (
+            <div className="grid grid-cols-2 gap-2.5 pt-1">
+              <div className="bg-black text-white p-3 rounded-xl space-y-1 text-xs">
+                <p className="text-[8px] font-black uppercase tracking-widest text-primary">Audit Scope</p>
+                <p className="text-[10px] font-bold leading-snug">
+                  Verified across {summary.totalComponents} cadastral components.
                 </p>
-                <p className="text-[9px] text-gray-400 font-mono">Ref: {auditCode}</p>
+                <p className="text-[8px] text-gray-400 font-mono">Ref: {auditCode}</p>
               </div>
-              <div className="bg-gray-50 p-4 rounded-xl border border-black/10 space-y-2">
+              <div className="bg-gray-50 p-3 rounded-xl border border-black/10 space-y-1">
                 <p className="text-[8px] font-black uppercase tracking-widest text-muted-foreground">Certified Surveyor</p>
-                <p className="text-xs font-black uppercase text-black">{userName}</p>
-                <div className="flex items-center gap-1.5 text-green-600 text-[9px] font-bold uppercase">
+                <p className="text-[11px] font-black uppercase text-black">{userName}</p>
+                <div className="flex items-center gap-1 text-green-600 text-[8px] font-bold uppercase">
                   <CheckCircle2 className="h-3 w-3" /> Integrity Authenticated
                 </div>
               </div>
@@ -220,68 +220,150 @@ export function getEstateBookPages({
           )}
         </section>
 
-        <footer className="mt-auto border-t pt-2.5 flex justify-between text-[8px] font-bold opacity-40">
+        <footer className="mt-auto border-t pt-2 flex justify-between text-[8px] font-bold opacity-40">
           <p>GeoMapping Estate Dossier</p>
-          <p>Section I • Executive Narrative</p>
+          <p>Section I • Executive Narrative ({pageIdx + 1}/{overviewPages.length})</p>
         </footer>
       </div>
     );
   });
 
   // =========================================================================
-  // PAGE 3: OPERATIONS CONTEXT & STRATEGIC MANDATE (Dedicated Page)
+  // PAGE 3+: OPERATIONS CONTEXT & STRATEGIC MANDATE (Paginated, Never Clipped)
   // =========================================================================
-  pages.push(
-    <div key="page-operations-mandate" className="h-full flex flex-col justify-between overflow-hidden bg-white select-none">
-      <header className="flex justify-between items-end border-b-2 border-black pb-2.5 mb-4">
-        <div>
-          <p className="text-[8px] font-black uppercase tracking-[0.3em] text-primary">Operations Protocol</p>
-          <h2 className="text-lg font-black uppercase tracking-tight font-headline">I-B. Operational Stewardship & Mandate</h2>
-        </div>
-        <span className="text-[8px] font-black uppercase tracking-widest opacity-40">Section I-B</span>
-      </header>
+  const usageText =
+    usage ||
+    "Active continuous agricultural crop production and land management across all verified parcel boundaries.";
+  const intentText =
+    intent ||
+    "Optimizing net workable land efficiency, reducing non-productive buffer zones, and preserving environmental headlands.";
 
-      <section className="space-y-4 flex-1 overflow-hidden">
-        <div className="space-y-2">
-          <h3 className="text-[10px] font-black uppercase tracking-[0.3em] border-b border-black/5 pb-1">
-            Current Usage Status
-          </h3>
-          <div className="bg-gray-50 p-5 rounded-xl border border-black/10">
-            <p className="text-xs font-bold leading-relaxed text-gray-800 break-words">
-              {usage || "Active continuous agricultural crop production and land management across all verified parcel boundaries."}
-            </p>
-          </div>
-        </div>
-
-        <div className="space-y-2">
-          <h3 className="text-[10px] font-black uppercase tracking-[0.3em] border-b border-black/5 pb-1">
-            Strategic Land Intent
-          </h3>
-          <div className="bg-gray-50 p-5 rounded-xl border border-black/10">
-            <p className="text-xs font-bold leading-relaxed text-gray-800 break-words">
-              {intent || "Optimizing net workable land efficiency, reducing non-productive buffer zones, and preserving environmental headlands."}
-            </p>
-          </div>
-        </div>
-
-        <div className="bg-black text-white p-4 rounded-xl flex items-center justify-between gap-4">
+  if (usageText.length + intentText.length <= 360) {
+    pages.push(
+      <div key="page-operations-mandate" className="h-full flex flex-col justify-between overflow-hidden bg-white select-none">
+        <header className="flex justify-between items-end border-b-2 border-black pb-2 mb-3">
           <div>
-            <p className="text-[8px] font-black uppercase tracking-widest text-primary">Portfolio Net Usable Extent</p>
-            <p className="text-2xl font-black text-white">{formatArea(summary.net, unit)}</p>
+            <p className="text-[8px] font-black uppercase tracking-[0.3em] text-primary">Operations Protocol</p>
+            <h2 className="text-lg font-black uppercase tracking-tight font-headline">I-B. Operational Stewardship &amp; Mandate</h2>
           </div>
-          <div className="text-right">
-            <p className="text-[8px] font-black uppercase opacity-60">Calculated Efficiency</p>
-            <p className="text-xl font-black text-green-400">{summary.efficiency?.toFixed(1)}%</p>
-          </div>
-        </div>
-      </section>
+          <span className="text-[8px] font-black uppercase tracking-widest opacity-40">Section I-B</span>
+        </header>
 
-      <footer className="mt-auto border-t pt-2.5 flex justify-between text-[8px] font-bold opacity-40">
-        <p>GeoMapping Estate Dossier</p>
-        <p>Section I-B • Land Stewardship</p>
-      </footer>
-    </div>
-  );
+        <section className="space-y-3 flex-1 overflow-hidden">
+          <div className="space-y-1.5">
+            <h3 className="text-[10px] font-black uppercase tracking-[0.3em] border-b border-black/5 pb-1">
+              Current Usage Status
+            </h3>
+            <div className="bg-gray-50 p-4 rounded-xl border border-black/10">
+              <p className="text-[11px] sm:text-xs font-semibold leading-relaxed text-gray-800 break-words whitespace-pre-line">
+                {usageText}
+              </p>
+            </div>
+          </div>
+
+          <div className="space-y-1.5">
+            <h3 className="text-[10px] font-black uppercase tracking-[0.3em] border-b border-black/5 pb-1">
+              Strategic Land Intent
+            </h3>
+            <div className="bg-gray-50 p-4 rounded-xl border border-black/10">
+              <p className="text-[11px] sm:text-xs font-semibold leading-relaxed text-gray-800 break-words whitespace-pre-line">
+                {intentText}
+              </p>
+            </div>
+          </div>
+
+          <div className="bg-black text-white p-3.5 rounded-xl flex items-center justify-between gap-4">
+            <div>
+              <p className="text-[8px] font-black uppercase tracking-widest text-primary">Portfolio Net Usable Extent</p>
+              <p className="text-xl font-black text-white">{formatArea(summary.net, unit)}</p>
+            </div>
+            <div className="text-right">
+              <p className="text-[8px] font-black uppercase opacity-60">Calculated Efficiency</p>
+              <p className="text-lg font-black text-green-400">{summary.efficiency?.toFixed(1)}%</p>
+            </div>
+          </div>
+        </section>
+
+        <footer className="mt-auto border-t pt-2 flex justify-between text-[8px] font-bold opacity-40">
+          <p>GeoMapping Estate Dossier</p>
+          <p>Section I-B • Land Stewardship</p>
+        </footer>
+      </div>
+    );
+  } else {
+    const usageChunks = splitTextIntoPages(usageText, 460);
+    usageChunks.forEach((chunk, uIdx) => {
+      pages.push(
+        <div key={`page-usage-${uIdx}`} className="h-full flex flex-col justify-between overflow-hidden bg-white select-none">
+          <header className="flex justify-between items-end border-b-2 border-black pb-2 mb-3">
+            <div>
+              <p className="text-[8px] font-black uppercase tracking-[0.3em] text-primary">Operations Protocol</p>
+              <h2 className="text-lg font-black uppercase tracking-tight font-headline">
+                I-B. Current Usage Status {usageChunks.length > 1 ? `(${uIdx + 1}/${usageChunks.length})` : ''}
+              </h2>
+            </div>
+            <span className="text-[8px] font-black uppercase tracking-widest opacity-40">Section I-B</span>
+          </header>
+
+          <section className="space-y-3 flex-1 overflow-hidden">
+            <div className="bg-gray-50 p-4 rounded-xl border border-black/10">
+              <p className="text-[11px] sm:text-xs font-semibold leading-relaxed text-gray-800 break-words whitespace-pre-line">
+                {chunk}
+              </p>
+            </div>
+          </section>
+
+          <footer className="mt-auto border-t pt-2 flex justify-between text-[8px] font-bold opacity-40">
+            <p>GeoMapping Estate Dossier</p>
+            <p>Current Usage Status</p>
+          </footer>
+        </div>
+      );
+    });
+
+    const intentChunks = splitTextIntoPages(intentText, 460);
+    intentChunks.forEach((chunk, iIdx) => {
+      pages.push(
+        <div key={`page-intent-${iIdx}`} className="h-full flex flex-col justify-between overflow-hidden bg-white select-none">
+          <header className="flex justify-between items-end border-b-2 border-black pb-2 mb-3">
+            <div>
+              <p className="text-[8px] font-black uppercase tracking-[0.3em] text-primary">Operations Protocol</p>
+              <h2 className="text-lg font-black uppercase tracking-tight font-headline">
+                I-C. Strategic Land Intent {intentChunks.length > 1 ? `(${iIdx + 1}/${intentChunks.length})` : ''}
+              </h2>
+            </div>
+            <span className="text-[8px] font-black uppercase tracking-widest opacity-40">Section I-C</span>
+          </header>
+
+          <section className="space-y-3 flex-1 overflow-hidden">
+            <div className="bg-gray-50 p-4 rounded-xl border border-black/10">
+              <p className="text-[11px] sm:text-xs font-semibold leading-relaxed text-gray-800 break-words whitespace-pre-line">
+                {chunk}
+              </p>
+            </div>
+
+            {iIdx === intentChunks.length - 1 && (
+              <div className="bg-black text-white p-3.5 rounded-xl flex items-center justify-between gap-4">
+                <div>
+                  <p className="text-[8px] font-black uppercase tracking-widest text-primary">Portfolio Net Usable Extent</p>
+                  <p className="text-xl font-black text-white">{formatArea(summary.net, unit)}</p>
+                </div>
+                <div className="text-right">
+                  <p className="text-[8px] font-black uppercase opacity-60">Calculated Efficiency</p>
+                  <p className="text-lg font-black text-green-400">{summary.efficiency?.toFixed(1)}%</p>
+                </div>
+              </div>
+            )}
+          </section>
+
+          <footer className="mt-auto border-t pt-2 flex justify-between text-[8px] font-bold opacity-40">
+            <p>GeoMapping Estate Dossier</p>
+            <p>Strategic Land Intent</p>
+          </footer>
+        </div>
+      );
+    });
+  }
 
   // =========================================================================
   // PAGE 4+: SECTOR SPATIAL LEDGERS (Batched at 5 holdings/page so NO scroll)
@@ -618,10 +700,11 @@ export function getEstateBookPages({
       }
     });
 
-    // PAGE D: INDIVIDUAL FIELD PARCEL DOSSIERS
+    // PAGE D: INDIVIDUAL FIELD PARCEL DOSSIERS (No GPS tables, full untruncated remarks & AI metric)
     holding.items.forEach((parcel, pIdx) => {
-      const coords: Coordinate[] = parcel.coords || [];
-      const sampleCoords = coords.slice(0, 6);
+      const remarksText = parcel.description?.trim() || "Standard perimeter alignment.";
+      const aiText = parcel.aiInsight?.trim() || "Terrain gradient verified for agricultural stewardship.";
+      const fitsOnSinglePage = remarksText.length + aiText.length <= 340;
 
       pages.push(
         <div key={`field-${holding.name}-${parcel.id || pIdx}`} className="h-full flex flex-col justify-between overflow-hidden bg-white select-none">
@@ -640,11 +723,11 @@ export function getEstateBookPages({
             </span>
           </header>
 
-          <section className="space-y-3 flex-1 overflow-hidden">
-            <div className="bg-gray-50 border border-black/10 rounded-xl p-3 grid grid-cols-3 gap-2">
+          <section className="space-y-2.5 flex-1 overflow-hidden">
+            <div className="bg-gray-50 border border-black/10 rounded-xl p-2.5 grid grid-cols-3 gap-2">
               <div>
                 <p className="text-[7px] font-black uppercase opacity-40 mb-0.5">Enclosed Area</p>
-                <p className="text-xl font-black font-headline text-primary truncate">
+                <p className="text-lg font-black font-headline text-primary truncate">
                   {parcel.type === 'area' ? formatArea(parcel.value, unit) : formatDistance(parcel.value, 'km')}
                 </p>
                 {parcel.type === 'area' && <p className="text-[8px] font-bold text-gray-500">{formatArea(parcel.value, 'hectares')}</p>}
@@ -654,8 +737,8 @@ export function getEstateBookPages({
                 <p className="text-xs font-black uppercase truncate">{parcel.classification || 'Arable Land'}</p>
               </div>
               <div>
-                <p className="text-[7px] font-black uppercase opacity-40 mb-0.5">Boundary Vertices</p>
-                <p className="text-xs font-black">{coords.length} GPS Points</p>
+                <p className="text-[7px] font-black uppercase opacity-40 mb-0.5">Field Group</p>
+                <p className="text-xs font-black uppercase truncate">{parcel.fieldGroup || holding.name}</p>
               </div>
             </div>
 
@@ -680,44 +763,29 @@ export function getEstateBookPages({
               </div>
             )}
 
-            <div className="grid grid-cols-2 gap-2">
-              <div className="bg-gray-50 p-2.5 rounded-xl border border-black/5">
-                <p className="text-[7px] font-black uppercase tracking-widest text-gray-400 mb-0.5">Technician Remarks</p>
-                <p className="text-[10px] italic text-gray-700 line-clamp-2">
-                  {parcel.description ? `"${parcel.description}"` : "Standard perimeter alignment."}
+            {fitsOnSinglePage ? (
+              <div className="space-y-2">
+                <div className="bg-gray-50 p-3 rounded-xl border border-black/10">
+                  <p className="text-[7px] font-black uppercase tracking-widest text-gray-500 mb-1">Technician Remarks</p>
+                  <p className="text-[10px] italic text-gray-800 leading-relaxed break-words whitespace-pre-line">
+                    {remarksText}
+                  </p>
+                </div>
+                <div className="bg-primary/5 p-3 rounded-xl border border-primary/15">
+                  <p className="text-[7px] font-black uppercase tracking-widest text-primary mb-1">AI Spatial Metric</p>
+                  <p className="text-[10px] text-gray-800 leading-relaxed break-words whitespace-pre-line">
+                    {aiText}
+                  </p>
+                </div>
+              </div>
+            ) : (
+              <div className="bg-gray-50 p-3 rounded-xl border border-black/10">
+                <p className="text-[7px] font-black uppercase tracking-widest text-primary mb-0.5">Full Remarks &amp; AI Analysis</p>
+                <p className="text-[10px] text-gray-700 leading-relaxed">
+                  Detailed technician remarks and AI spatial metrics for <strong>{parcel.title || `Parcel #${pIdx + 1}`}</strong> continue in full on the following page.
                 </p>
               </div>
-              <div className="bg-primary/5 p-2.5 rounded-xl border border-primary/10">
-                <p className="text-[7px] font-black uppercase tracking-widest text-primary mb-0.5">AI Spatial Metric</p>
-                <p className="text-[10px] text-gray-800 line-clamp-2">
-                  {parcel.aiInsight || "Terrain gradient verified for agricultural stewardship."}
-                </p>
-              </div>
-            </div>
-
-            {/* Vertices coordinates table */}
-            <div className="border border-black/10 rounded-xl overflow-hidden">
-              <table className="w-full text-left border-collapse text-[8px]">
-                <thead className="bg-gray-100 font-black uppercase text-[7px] tracking-wider text-gray-600">
-                  <tr>
-                    <th className="px-2 py-1">Vertex</th>
-                    <th className="px-2 py-1">Latitude (WGS 84)</th>
-                    <th className="px-2 py-1">Longitude (WGS 84)</th>
-                    <th className="px-2 py-1 text-right">Alt (m)</th>
-                  </tr>
-                </thead>
-                <tbody>
-                  {sampleCoords.map((c, cIdx) => (
-                    <tr key={cIdx} className={cn(cIdx % 2 === 0 ? "bg-white" : "bg-gray-50", "border-b border-black/5 font-mono")}>
-                      <td className="px-2 py-0.5 font-sans font-bold">#{cIdx + 1}</td>
-                      <td className="px-2 py-0.5">{c.lat.toFixed(6)}° N</td>
-                      <td className="px-2 py-0.5">{c.lng.toFixed(6)}° E</td>
-                      <td className="px-2 py-0.5 text-right font-sans">{c.alt ? `${c.alt.toFixed(1)}m` : '—'}</td>
-                    </tr>
-                  ))}
-                </tbody>
-              </table>
-            </div>
+            )}
           </section>
 
           <footer className="mt-auto border-t pt-2 flex justify-between text-[8px] font-bold opacity-40">
@@ -726,6 +794,88 @@ export function getEstateBookPages({
           </footer>
         </div>
       );
+
+      // Continuation page(s) when remarks + AI metric are detailed so ZERO text is ever cut off
+      if (!fitsOnSinglePage) {
+        const remarkPages = splitTextIntoPages(remarksText, 440);
+        const aiPages = splitTextIntoPages(aiText, 440);
+
+        remarkPages.forEach((rChunk, rIdx) => {
+          const includeAiOnSamePage =
+            rIdx === remarkPages.length - 1 &&
+            aiPages.length === 1 &&
+            rChunk.length + aiPages[0].length <= 460;
+
+          pages.push(
+            <div key={`field-notes-${holding.name}-${parcel.id || pIdx}-r${rIdx}`} className="h-full flex flex-col justify-between overflow-hidden bg-white select-none">
+              <header className="flex justify-between items-end border-b-2 border-black pb-2 mb-3">
+                <div>
+                  <p className="text-[7px] font-black uppercase tracking-[0.3em] text-primary">{holding.name} • Field Notes</p>
+                  <h2 className="text-lg font-black uppercase tracking-tight font-headline truncate max-w-sm">
+                    {parcel.title || `Parcel #${pIdx + 1}`} — Remarks {remarkPages.length > 1 ? `(${rIdx + 1}/${remarkPages.length})` : ''}
+                  </h2>
+                </div>
+                <span className="text-[8px] font-black uppercase opacity-40">Full Record</span>
+              </header>
+
+              <section className="space-y-3 flex-1 overflow-hidden">
+                <div className="bg-gray-50 p-4 rounded-xl border border-black/10">
+                  <p className="text-[8px] font-black uppercase tracking-widest text-gray-500 mb-1.5">Technician Remarks</p>
+                  <p className="text-[11px] italic text-gray-800 leading-relaxed break-words whitespace-pre-line">
+                    {rChunk}
+                  </p>
+                </div>
+
+                {includeAiOnSamePage && (
+                  <div className="bg-primary/5 p-4 rounded-xl border border-primary/15">
+                    <p className="text-[8px] font-black uppercase tracking-widest text-primary mb-1.5">AI Spatial Metric</p>
+                    <p className="text-[11px] text-gray-800 leading-relaxed break-words whitespace-pre-line">
+                      {aiPages[0]}
+                    </p>
+                  </div>
+                )}
+              </section>
+
+              <footer className="mt-auto border-t pt-2 flex justify-between text-[8px] font-bold opacity-40">
+                <p>{holding.name} • {parcel.title}</p>
+                <p>Field Notes &amp; Analysis</p>
+              </footer>
+            </div>
+          );
+
+          if (!includeAiOnSamePage && rIdx === remarkPages.length - 1) {
+            aiPages.forEach((aChunk, aIdx) => {
+              pages.push(
+                <div key={`field-ai-${holding.name}-${parcel.id || pIdx}-a${aIdx}`} className="h-full flex flex-col justify-between overflow-hidden bg-white select-none">
+                  <header className="flex justify-between items-end border-b-2 border-black pb-2 mb-3">
+                    <div>
+                      <p className="text-[7px] font-black uppercase tracking-[0.3em] text-primary">{holding.name} • AI Spatial Metric</p>
+                      <h2 className="text-lg font-black uppercase tracking-tight font-headline truncate max-w-sm">
+                        {parcel.title || `Parcel #${pIdx + 1}`} — Analysis {aiPages.length > 1 ? `(${aIdx + 1}/${aiPages.length})` : ''}
+                      </h2>
+                    </div>
+                    <span className="text-[8px] font-black uppercase opacity-40">AI Synthesis</span>
+                  </header>
+
+                  <section className="space-y-3 flex-1 overflow-hidden">
+                    <div className="bg-primary/5 p-4 rounded-xl border border-primary/15">
+                      <p className="text-[8px] font-black uppercase tracking-widest text-primary mb-1.5">AI Spatial Metric</p>
+                      <p className="text-[11px] text-gray-800 leading-relaxed break-words whitespace-pre-line">
+                        {aChunk}
+                      </p>
+                    </div>
+                  </section>
+
+                  <footer className="mt-auto border-t pt-2 flex justify-between text-[8px] font-bold opacity-40">
+                    <p>{holding.name} • {parcel.title}</p>
+                    <p>AI Spatial Analysis</p>
+                  </footer>
+                </div>
+              );
+            });
+          }
+        });
+      }
     });
   });
 
