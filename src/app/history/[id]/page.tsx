@@ -145,6 +145,7 @@ export default function MeasurementDetailPage() {
   const [isSavingCover, setIsSavingCover] = useState(false)
   const [cropStart, setCropStart] = useState<{ x: number; y: number } | null>(null)
   const [cropBox, setCropBox] = useState<{ x: number; y: number; width: number; height: number } | null>(null)
+  const [lockCropAspect, setLockCropAspect] = useState(true)
 
   const docRef = useMemo(() => (db && user && activeRecordId) ? doc(db, "users", user.uid, "measurements", activeRecordId) : null, [db, user, activeRecordId]);
   const { data: item, loading } = useDoc(docRef);
@@ -774,6 +775,72 @@ export default function MeasurementDetailPage() {
     }
   };
 
+  const computeCropBox = (
+    start: { x: number; y: number },
+    curX: number,
+    curY: number,
+    rectWidth: number,
+    rectHeight: number,
+    lockFourThree: boolean
+  ) => {
+    const clampedX = Math.max(0, Math.min(rectWidth, curX));
+    const clampedY = Math.max(0, Math.min(rectHeight, curY));
+
+    if (!lockFourThree) {
+      return {
+        x: Math.min(start.x, clampedX),
+        y: Math.min(start.y, clampedY),
+        width: Math.abs(clampedX - start.x),
+        height: Math.abs(clampedY - start.y),
+      };
+    }
+
+    const dx = clampedX - start.x;
+    const dy = clampedY - start.y;
+    const signX = dx >= 0 ? 1 : -1;
+    const signY = dy >= 0 ? 1 : -1;
+    const maxW = signX > 0 ? rectWidth - start.x : start.x;
+    const maxH = signY > 0 ? rectHeight - start.y : start.y;
+
+    let width = Math.max(Math.abs(dx), Math.abs(dy) * (4 / 3));
+    let height = width * (3 / 4);
+
+    if (width > maxW) {
+      width = maxW;
+      height = width * (3 / 4);
+    }
+    if (height > maxH) {
+      height = maxH;
+      width = height * (4 / 3);
+    }
+
+    return {
+      x: signX > 0 ? start.x : start.x - width,
+      y: signY > 0 ? start.y : start.y - height,
+      width,
+      height,
+    };
+  };
+
+  const handleCaptureStandardFullView = () => {
+    if (!mapContainerRef.current) return;
+    if (!lockCropAspect) {
+      handleSaveCoverImage(null);
+      return;
+    }
+    const rect = mapContainerRef.current.getBoundingClientRect();
+    const targetAspect = 4 / 3;
+    let width = rect.width;
+    let height = width / targetAspect;
+    if (height > rect.height) {
+      height = rect.height;
+      width = height * targetAspect;
+    }
+    const x = (rect.width - width) / 2;
+    const y = (rect.height - height) / 2;
+    handleSaveCoverImage({ x, y, width, height });
+  };
+
   const handleSaveCoverImage = async (useCrop?: { x: number; y: number; width: number; height: number } | null) => {
     if (!mapContainerRef.current || !user || !activeRecordId) return;
     setIsSavingCover(true);
@@ -1011,14 +1078,16 @@ export default function MeasurementDetailPage() {
                     onMouseMove={(e) => {
                       if (!cropStart) return;
                       const rect = e.currentTarget.getBoundingClientRect();
-                      const curX = Math.max(0, Math.min(rect.width, e.clientX - rect.left));
-                      const curY = Math.max(0, Math.min(rect.height, e.clientY - rect.top));
-                      setCropBox({
-                        x: Math.min(cropStart.x, curX),
-                        y: Math.min(cropStart.y, curY),
-                        width: Math.abs(curX - cropStart.x),
-                        height: Math.abs(curY - cropStart.y),
-                      });
+                      setCropBox(
+                        computeCropBox(
+                          cropStart,
+                          e.clientX - rect.left,
+                          e.clientY - rect.top,
+                          rect.width,
+                          rect.height,
+                          lockCropAspect
+                        )
+                      );
                     }}
                     onMouseUp={() => {
                       setCropStart(null);
@@ -1036,33 +1105,52 @@ export default function MeasurementDetailPage() {
                       if (!cropStart) return;
                       const t = e.touches[0];
                       const rect = e.currentTarget.getBoundingClientRect();
-                      const curX = Math.max(0, Math.min(rect.width, t.clientX - rect.left));
-                      const curY = Math.max(0, Math.min(rect.height, t.clientY - rect.top));
-                      setCropBox({
-                        x: Math.min(cropStart.x, curX),
-                        y: Math.min(cropStart.y, curY),
-                        width: Math.abs(curX - cropStart.x),
-                        height: Math.abs(curY - cropStart.y),
-                      });
+                      setCropBox(
+                        computeCropBox(
+                          cropStart,
+                          t.clientX - rect.left,
+                          t.clientY - rect.top,
+                          rect.width,
+                          rect.height,
+                          lockCropAspect
+                        )
+                      );
                     }}
                     onTouchEnd={() => {
                       setCropStart(null);
                     }}
                   >
                     {/* Top Instruction Bar */}
-                    <div className="absolute top-4 left-1/2 -translate-x-1/2 z-[580] flex items-center gap-2 bg-slate-950/95 text-white px-4 py-2.5 rounded-2xl shadow-2xl border border-white/15 backdrop-blur-md">
+                    <div className="absolute top-4 left-1/2 -translate-x-1/2 z-[580] flex flex-wrap items-center justify-center gap-2 bg-slate-950/95 text-white px-4 py-2.5 rounded-2xl shadow-2xl border border-white/15 backdrop-blur-md">
                       <Crop className="h-4 w-4 text-primary shrink-0" />
                       <span className="text-[11px] font-black uppercase tracking-wider whitespace-nowrap">
-                        Drag a box to highlight cover area
+                        Drag to highlight cover area
                       </span>
-                      <div className="h-4 w-px bg-white/20 mx-1" />
+                      <div className="h-4 w-px bg-white/20 mx-0.5" />
+                      <Button
+                        size="sm"
+                        variant={lockCropAspect ? "default" : "secondary"}
+                        className={cn(
+                          "h-7 rounded-lg text-[10px] font-black uppercase gap-1",
+                          lockCropAspect ? "bg-emerald-600 hover:bg-emerald-700 text-white" : "bg-white/10 text-white hover:bg-white/20"
+                        )}
+                        onClick={() => {
+                          setLockCropAspect(prev => !prev);
+                          setCropBox(null);
+                          setCropStart(null);
+                        }}
+                        title="Toggle locked 4:3 standard report ratio vs freeform"
+                      >
+                        {lockCropAspect ? <Lock className="h-3 w-3" /> : <Unlock className="h-3 w-3" />}
+                        {lockCropAspect ? "4:3 Standard" : "Freeform"}
+                      </Button>
                       <Button
                         size="sm"
                         className="h-7 rounded-lg text-[10px] font-black uppercase bg-primary text-white hover:bg-primary/90 gap-1.5"
-                        onClick={() => handleSaveCoverImage(null)}
+                        onClick={handleCaptureStandardFullView}
                         disabled={isSavingCover}
                       >
-                        <Camera className="h-3.5 w-3.5" /> Capture Full View
+                        <Camera className="h-3.5 w-3.5" /> {lockCropAspect ? "Capture 4:3 Center" : "Capture Full View"}
                       </Button>
                       <Button
                         size="sm"
@@ -1090,8 +1178,8 @@ export default function MeasurementDetailPage() {
                           boxShadow: "0 0 0 9999px rgba(0, 0, 0, 0.58)",
                         }}
                       >
-                        <div className="absolute -top-6 left-0 bg-primary text-white text-[9px] font-black uppercase px-2 py-0.5 rounded shadow">
-                          Cover Frame ({Math.round(cropBox.width)} × {Math.round(cropBox.height)})
+                        <div className="absolute -top-6 left-0 bg-primary text-white text-[9px] font-black uppercase px-2 py-0.5 rounded shadow whitespace-nowrap">
+                          {lockCropAspect ? "4:3 Standard" : "Freeform"} ({Math.round(cropBox.width)} × {Math.round(cropBox.height)})
                         </div>
                       </div>
                     )}
