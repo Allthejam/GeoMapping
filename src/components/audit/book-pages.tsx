@@ -742,22 +742,26 @@ export function getEstateBookPages({
               </div>
             </div>
 
-            {/* Context Map Plate */}
-            {parcel.fieldPhotoUrl ? (
-              <div className="w-full max-w-[260px] mx-auto aspect-[4/3] rounded-xl overflow-hidden border border-black/10 bg-slate-950">
-                <img src={parcel.fieldPhotoUrl} alt={parcel.title} className="w-full h-full object-contain" />
+            {/* Individual Parcel Stored Snapshot or Dedicated Parcel Map Plate */}
+            {parcel.imageUrl || parcel.fieldPhotoUrl ? (
+              <div className="w-full max-w-[280px] mx-auto aspect-[4/3] rounded-xl overflow-hidden border-2 border-black/15 bg-slate-950">
+                <img
+                  src={parcel.imageUrl || parcel.fieldPhotoUrl}
+                  alt={parcel.title || "Parcel Survey Snapshot"}
+                  className="w-full h-full object-contain"
+                />
               </div>
             ) : (
               <div className="flex justify-center">
                 <CadastralMapPlate 
-                  items={holding.items} 
+                  items={[parcel]} 
                   highlightParcelId={parcel.id} 
                   holdingName={holding.name} 
                   unit={unit} 
-                  title={`${parcel.title || 'Field Parcel'} In Context`}
+                  title={parcel.title || 'Field Parcel'}
                   subtitle={`${parcel.role ? parcel.role.toUpperCase() : 'WORKING'} • ${formatArea(parcel.value, unit)}`}
                   aspectRatio="aspect-[4/3]"
-                  className="w-full max-w-[260px]"
+                  className="w-full max-w-[280px]"
                   showLegend={false}
                 />
               </div>

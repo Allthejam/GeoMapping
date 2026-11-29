@@ -377,7 +377,10 @@ export default function MeasurementDetailPage() {
               type: m.type || "area",
               boundaryColor: m.boundaryColor || '#16a34a',
               coords: m.coords || [],
-              description: m.description || ""
+              description: m.description || "",
+              imageUrl: m.imageUrl || "",
+              fieldPhotoUrl: m.fieldPhotoUrl || "",
+              aiInsight: m.aiInsight || ""
             };
           });
           const net = working > 0 ? Math.max(0, working - obstacle) : Math.max(0, gross - obstacle);
@@ -448,7 +451,10 @@ export default function MeasurementDetailPage() {
                 type: item?.type || "area",
                 boundaryColor: editColor || (r === 'perimeter' ? '#000000' : r === 'obstacle' ? '#dc2626' : '#16a34a'),
                 coords: editCoords.length > 0 ? editCoords : (item?.coords || []),
-                description: editDescription || item?.description || ""
+                description: editDescription || item?.description || "",
+                imageUrl: item?.imageUrl || "",
+                fieldPhotoUrl: item?.fieldPhotoUrl || "",
+                aiInsight: item?.aiInsight || ""
               };
             } else {
               const otherLayer = projectLayers?.find(l => l.id === lid);
@@ -468,7 +474,10 @@ export default function MeasurementDetailPage() {
                 type: otherLayer?.type || "area",
                 boundaryColor: otherLayer?.boundaryColor || (r === 'perimeter' ? '#000000' : r === 'obstacle' ? '#dc2626' : '#16a34a'),
                 coords: otherLayer?.coords || [],
-                description: otherLayer?.description || ""
+                description: otherLayer?.description || "",
+                imageUrl: otherLayer?.imageUrl || "",
+                fieldPhotoUrl: otherLayer?.fieldPhotoUrl || "",
+                aiInsight: otherLayer?.aiInsight || ""
               };
             }
           });
@@ -608,7 +617,10 @@ export default function MeasurementDetailPage() {
               type: item?.type || "area",
               boundaryColor: editColor || (r === 'perimeter' ? '#000000' : r === 'obstacle' ? '#dc2626' : '#16a34a'),
               coords: editCoords.length > 0 ? editCoords : (item?.coords || []),
-              description: editDescription || item?.description || ""
+              description: editDescription || item?.description || "",
+              imageUrl: item?.imageUrl || "",
+              fieldPhotoUrl: item?.fieldPhotoUrl || "",
+              aiInsight: item?.aiInsight || ""
             };
           } else {
             const otherLayer = projectLayers?.find(l => l.id === lid);
@@ -628,7 +640,10 @@ export default function MeasurementDetailPage() {
               type: otherLayer?.type || "area",
               boundaryColor: otherLayer?.boundaryColor || (r === 'perimeter' ? '#000000' : r === 'obstacle' ? '#dc2626' : '#16a34a'),
               coords: otherLayer?.coords || [],
-              description: otherLayer?.description || ""
+              description: otherLayer?.description || "",
+              imageUrl: otherLayer?.imageUrl || "",
+              fieldPhotoUrl: otherLayer?.fieldPhotoUrl || "",
+              aiInsight: otherLayer?.aiInsight || ""
             };
           }
         });

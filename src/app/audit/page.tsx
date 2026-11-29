@@ -210,7 +210,10 @@ export default function EstateAuditPage() {
             type: i.type || "area",
             boundaryColor: i.boundaryColor || "#2D5BFF",
             coords: i.coords || [],
-            description: i.description || ""
+            description: i.description || "",
+            imageUrl: i.imageUrl || "",
+            fieldPhotoUrl: i.fieldPhotoUrl || "",
+            aiInsight: i.aiInsight || ""
           }))
         }))
       };

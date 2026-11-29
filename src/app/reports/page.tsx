@@ -226,7 +226,10 @@ export default function ReportsVaultPage() {
               type: item.type || "area",
               boundaryColor: item.boundaryColor || (item.role === 'perimeter' ? '#000000' : item.role === 'obstacle' ? '#dc2626' : '#16a34a'),
               coords: item.coords || [],
-              description: item.description || ""
+              description: item.description || "",
+              imageUrl: item.imageUrl || "",
+              fieldPhotoUrl: item.fieldPhotoUrl || "",
+              aiInsight: item.aiInsight || ""
             }))
           }],
           isLinkedField: true

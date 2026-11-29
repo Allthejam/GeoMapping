@@ -526,30 +526,30 @@ export function EstateBookReport({
                       </div>
                     </div>
 
-                    {/* Field Photo Plate or Cadastral Survey Map Plate */}
-                    {parcel.fieldPhotoUrl ? (
+                    {/* Individual Parcel Stored Snapshot or Dedicated Parcel Map Plate */}
+                    {parcel.imageUrl || parcel.fieldPhotoUrl ? (
                       <div className="space-y-2">
                         <p className="text-[10px] font-black uppercase tracking-widest text-gray-500 flex items-center gap-1.5">
-                          <ImageIcon className="h-3.5 w-3.5 text-primary" /> On-Site Technician Field Photo
+                          <ImageIcon className="h-3.5 w-3.5 text-primary" /> Stored Parcel Survey Capture
                         </p>
-                        <div className="w-full max-w-[360px] mx-auto aspect-[4/3] rounded-xl overflow-hidden border border-black/10 bg-slate-950">
-                          <img src={parcel.fieldPhotoUrl} alt={`${parcel.title} Field Capture`} className="w-full h-full object-contain" />
+                        <div className="w-full max-w-[380px] mx-auto aspect-[4/3] rounded-xl overflow-hidden border-2 border-black/15 bg-slate-950">
+                          <img src={parcel.imageUrl || parcel.fieldPhotoUrl} alt={`${parcel.title} Field Capture`} className="w-full h-full object-contain" />
                         </div>
                       </div>
                     ) : (
                       <div className="space-y-2">
                         <p className="text-[10px] font-black uppercase tracking-widest text-gray-500 flex items-center gap-1.5">
-                          <Layers className="h-3.5 w-3.5 text-primary" /> Parcel Cadastral Context Map
+                          <Layers className="h-3.5 w-3.5 text-primary" /> Individual Parcel Survey Map
                         </p>
                         <CadastralMapPlate
-                          items={holding.items}
+                          items={[parcel]}
                           highlightParcelId={parcel.id}
                           holdingName={holding.name}
                           unit={unit}
-                          title={`${parcel.title || 'Field Parcel'} In Context`}
+                          title={parcel.title || 'Field Parcel'}
                           subtitle={`${parcel.role ? parcel.role.toUpperCase() : 'WORKING'} • ${formatArea(parcel.value, unit)}`}
                           aspectRatio="aspect-[4/3]"
-                          className="w-full max-w-[340px] mx-auto"
+                          className="w-full max-w-[380px] mx-auto"
                           showLegend={false}
                         />
                       </div>

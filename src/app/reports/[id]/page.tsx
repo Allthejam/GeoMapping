@@ -214,9 +214,30 @@ export default function ArchivedReportDetailPage() {
   // Synthesize Summary object for the Flipbook / A4 book
   const estateSummary = useMemo(() => {
     // Prefer self-contained holdings archived with the report, or fall back to reconstructed projectGroups
-    const finalItems = (activeReport?.holdings && Array.isArray(activeReport.holdings) && activeReport.holdings.length > 0)
+    const rawHoldings = (activeReport?.holdings && Array.isArray(activeReport.holdings) && activeReport.holdings.length > 0)
       ? activeReport.holdings
       : projectGroups
+
+    // Hydrate archived parcel items with live stored images (imageUrl / fieldPhotoUrl) and notes by ID
+    const measMap = new Map<string, any>()
+    activeMeasurementsList.forEach((m: any) => {
+      if (m?.id) measMap.set(m.id, m)
+    })
+
+    const finalItems = rawHoldings.map((h: any) => ({
+      ...h,
+      items: (h.items || []).map((parcel: any) => {
+        const live = parcel?.id ? measMap.get(parcel.id) : null
+        if (!live) return parcel
+        return {
+          ...parcel,
+          imageUrl: parcel.imageUrl || live.imageUrl || "",
+          fieldPhotoUrl: parcel.fieldPhotoUrl || live.fieldPhotoUrl || "",
+          aiInsight: parcel.aiInsight || live.aiInsight || "",
+          description: parcel.description || live.description || "",
+        }
+      })
+    }))
 
     const totalComps = finalItems.reduce((acc: number, h: any) => acc + (h.items?.length || 0), 0)
 
@@ -242,7 +263,7 @@ export default function ArchivedReportDetailPage() {
       totalComponents: activeReport.auditData.totalComponents || totalComps || matchingMeasurements.length || 1,
       items: finalItems
     }
-  }, [activeReport, matchingMeasurements, projectGroups])
+  }, [activeReport, matchingMeasurements, projectGroups, activeMeasurementsList])
 
   const handleDeleteReport = async () => {
     if (!reportId) return

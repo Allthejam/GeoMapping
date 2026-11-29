@@ -254,7 +254,10 @@ export function LinkAreasDialog({
           type: item.type || "area",
           boundaryColor,
           coords: item.coords || [],
-          description: item.description || ""
+          description: item.description || "",
+          imageUrl: item.imageUrl || "",
+          fieldPhotoUrl: item.fieldPhotoUrl || "",
+          aiInsight: item.aiInsight || ""
         }
       })
 
@@ -400,7 +403,7 @@ export function LinkAreasDialog({
             <div className="flex items-center justify-between border-b border-white/10 pb-3">
               <div>
                 <p className="text-[9px] font-black uppercase tracking-widest text-primary">Unification Preview</p>
-                <h4 className="text-lg font-black font-headline uppercase text-white">{fieldName || "Field 15"} Aggregate</h4>
+                <h4 className="text-lg font-black font-headline uppercase text-white">{fieldName || "Field Group"}</h4>
               </div>
               <div className="text-right">
                 <p className="text-[8px] font-black uppercase text-white/50">Field Efficiency</p>
