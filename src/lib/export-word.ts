@@ -14,14 +14,29 @@ import {
   ShadingType,
   ImageRun,
   PageBreak,
+  VerticalAlign,
 } from "docx"
 import { format } from "date-fns"
 import { formatArea, formatDistance } from "@/lib/measure-utils"
 import type { EstateBookReportProps } from "@/components/audit/EstateBookReport"
 
+const FONT = "Segoe UI"
+const BRAND_BLUE = "2D5BFF"
+const DARK_BG = "0F172A"
+const SOFT_GRAY = "F8FAFC"
+const SOFT_BLUE = "EFF4FF"
+const BORDER_GRAY = "CBD5E1"
+const TEXT_DARK = "0F172A"
+const TEXT_MUTED = "64748B"
+
 function detectImageType(bytes: Uint8Array): "png" | "jpg" {
-  // PNG magic header: 89 50 4E 47
-  if (bytes.length >= 4 && bytes[0] === 0x89 && bytes[1] === 0x50 && bytes[2] === 0x4e && bytes[3] === 0x47) {
+  if (
+    bytes.length >= 4 &&
+    bytes[0] === 0x89 &&
+    bytes[1] === 0x50 &&
+    bytes[2] === 0x4e &&
+    bytes[3] === 0x47
+  ) {
     return "png"
   }
   return "jpg"
@@ -46,12 +61,9 @@ async function fetchImageBytes(
     if (url.startsWith("data:image/")) {
       return dataUrlToBytes(url)
     }
-
-    // Use server-side proxy for external URLs (bypasses Firebase Storage CORS restrictions)
     const fetchUrl = url.startsWith("https://")
       ? `/api/image-proxy?url=${encodeURIComponent(url)}`
       : url
-
     const res = await fetch(fetchUrl)
     if (!res.ok) return null
     const buf = await res.arrayBuffer()
@@ -89,10 +101,6 @@ function loadBrowserImage(src: string): Promise<HTMLImageElement | null> {
   })
 }
 
-/**
- * Renders a crisp 4:3 (800x600) satellite + vector boundary plate onto an offscreen canvas
- * for any holding overview or parcel that doesn't have a manually saved snapshot yet.
- */
 async function renderCadastralPlateBytes(
   items: any[]
 ): Promise<{ data: Uint8Array; type: "jpg" | "png" } | null> {
@@ -158,7 +166,6 @@ async function renderCadastralPlateBytes(
   ctx.fillStyle = "#1e293b"
   ctx.fillRect(0, 0, W, H)
 
-  // Fetch & draw satellite tiles seamlessly
   const tileJobs: Array<Promise<void>> = []
   const geoW = boxMaxLng - boxMinLng
   const geoH = boxMaxLat - boxMinLat
@@ -184,7 +191,6 @@ async function renderCadastralPlateBytes(
   }
   await Promise.all(tileJobs)
 
-  // Draw polygons layered: perimeter -> working -> obstacle
   const ordered = [
     ...validPolygons.filter((p) => p.role === "perimeter"),
     ...validPolygons.filter((p) => p.role !== "perimeter" && p.role !== "obstacle"),
@@ -232,30 +238,339 @@ async function renderCadastralPlateBytes(
   return dataUrlToBytes(canvas.toDataURL("image/jpeg", 0.9))
 }
 
-function textParagraphs(
-  text: string,
-  options: { italic?: boolean; color?: string; size?: number } = {}
-): Paragraph[] {
-  const lines = (text || "").split(/\n+/).filter((l) => l.trim().length > 0)
-  if (lines.length === 0) return []
-  return lines.map(
-    (line) =>
-      new Paragraph({
-        spacing: { after: 120, line: 300 },
-        children: [
-          new TextRun({
-            text: line.trim(),
-            italics: options.italic,
-            color: options.color || "1F2937",
-            size: options.size || 21, // 10.5pt
-            font: "Calibri",
-          }),
-        ],
-      })
-  )
+const noBorders = {
+  top: { style: BorderStyle.NONE, size: 0, color: "FFFFFF" },
+  bottom: { style: BorderStyle.NONE, size: 0, color: "FFFFFF" },
+  left: { style: BorderStyle.NONE, size: 0, color: "FFFFFF" },
+  right: { style: BorderStyle.NONE, size: 0, color: "FFFFFF" },
+  insideHorizontal: { style: BorderStyle.NONE, size: 0, color: "FFFFFF" },
+  insideVertical: { style: BorderStyle.NONE, size: 0, color: "FFFFFF" },
 }
 
-function makeCell(
+const cleanTableBorders = {
+  top: { style: BorderStyle.SINGLE, size: 8, color: TEXT_DARK },
+  bottom: { style: BorderStyle.SINGLE, size: 8, color: TEXT_DARK },
+  left: { style: BorderStyle.SINGLE, size: 6, color: BORDER_GRAY },
+  right: { style: BorderStyle.SINGLE, size: 6, color: BORDER_GRAY },
+  insideHorizontal: { style: BorderStyle.SINGLE, size: 4, color: "E2E8F0" },
+  insideVertical: { style: BorderStyle.SINGLE, size: 4, color: "E2E8F0" },
+}
+
+/**
+ * Styled Page Header matching the PDF A4 layout (blue kicker + bold uppercase title + optional right badge + heavy black bottom rule)
+ */
+function buildPageHeader(
+  kicker: string,
+  heading: string,
+  rightBadge?: { label: string; fill?: string; color?: string }
+): Table {
+  return new Table({
+    width: { size: 100, type: WidthType.PERCENTAGE },
+    borders: {
+      top: { style: BorderStyle.NONE, size: 0, color: "FFFFFF" },
+      left: { style: BorderStyle.NONE, size: 0, color: "FFFFFF" },
+      right: { style: BorderStyle.NONE, size: 0, color: "FFFFFF" },
+      insideHorizontal: { style: BorderStyle.NONE, size: 0, color: "FFFFFF" },
+      insideVertical: { style: BorderStyle.NONE, size: 0, color: "FFFFFF" },
+      bottom: { style: BorderStyle.SINGLE, size: 24, color: TEXT_DARK },
+    },
+    rows: [
+      new TableRow({
+        children: [
+          new TableCell({
+            width: { size: rightBadge ? 75 : 100, type: WidthType.PERCENTAGE },
+            margins: { top: 40, bottom: 140, left: 0, right: 80 },
+            children: [
+              new Paragraph({
+                spacing: { after: 40 },
+                children: [
+                  new TextRun({
+                    text: kicker.toUpperCase(),
+                    bold: true,
+                    color: BRAND_BLUE,
+                    size: 16, // 8pt
+                    font: FONT,
+                  }),
+                ],
+              }),
+              new Paragraph({
+                children: [
+                  new TextRun({
+                    text: heading.toUpperCase(),
+                    bold: true,
+                    color: TEXT_DARK,
+                    size: 36, // 18pt
+                    font: FONT,
+                  }),
+                ],
+              }),
+            ],
+          }),
+          ...(rightBadge
+            ? [
+                new TableCell({
+                  width: { size: 25, type: WidthType.PERCENTAGE },
+                  verticalAlign: VerticalAlign.BOTTOM,
+                  margins: { top: 40, bottom: 160, left: 80, right: 0 },
+                  children: [
+                    new Paragraph({
+                      alignment: AlignmentType.RIGHT,
+                      children: [
+                        new TextRun({
+                          text: `  ${rightBadge.label.toUpperCase()}  `,
+                          bold: true,
+                          color: rightBadge.color || "FFFFFF",
+                          size: 16,
+                          font: FONT,
+                          shading: {
+                            type: ShadingType.CLEAR,
+                            color: "auto",
+                            fill: rightBadge.fill || DARK_BG,
+                          },
+                        }),
+                      ],
+                    }),
+                  ],
+                }),
+              ]
+            : []),
+        ],
+      }),
+    ],
+  })
+}
+
+/**
+ * Styled Shaded Callout Box matching the PDF's rounded gray/blue narrative & remarks boxes
+ */
+function buildCalloutBox(
+  label: string,
+  body: string,
+  opts: {
+    fill?: string
+    accentColor?: string
+    labelColor?: string
+    italic?: boolean
+    thickLeftAccent?: boolean
+  } = {}
+): Table {
+  const fill = opts.fill || SOFT_GRAY
+  const accent = opts.accentColor || TEXT_DARK
+  const lines = (body || "").split(/\n+/).filter((l) => l.trim().length > 0)
+
+  return new Table({
+    width: { size: 100, type: WidthType.PERCENTAGE },
+    borders: {
+      top: { style: BorderStyle.SINGLE, size: 6, color: BORDER_GRAY },
+      bottom: { style: BorderStyle.SINGLE, size: 6, color: BORDER_GRAY },
+      right: { style: BorderStyle.SINGLE, size: 6, color: BORDER_GRAY },
+      left: {
+        style: BorderStyle.SINGLE,
+        size: opts.thickLeftAccent ? 36 : 12,
+        color: accent,
+      },
+      insideHorizontal: { style: BorderStyle.NONE, size: 0, color: "FFFFFF" },
+      insideVertical: { style: BorderStyle.NONE, size: 0, color: "FFFFFF" },
+    },
+    rows: [
+      new TableRow({
+        children: [
+          new TableCell({
+            shading: { type: ShadingType.CLEAR, color: "auto", fill },
+            margins: { top: 180, bottom: 180, left: 240, right: 220 },
+            children: [
+              new Paragraph({
+                spacing: { after: 100 },
+                children: [
+                  new TextRun({
+                    text: label.toUpperCase(),
+                    bold: true,
+                    color: opts.labelColor || TEXT_MUTED,
+                    size: 16, // 8pt bold uppercase
+                    font: FONT,
+                  }),
+                ],
+              }),
+              ...(lines.length > 0
+                ? lines.map(
+                    (line, idx) =>
+                      new Paragraph({
+                        spacing: { after: idx === lines.length - 1 ? 0 : 120, line: 310 },
+                        children: [
+                          new TextRun({
+                            text: line.trim(),
+                            italics: opts.italic,
+                            color: "1E293B",
+                            size: 21, // 10.5pt
+                            font: FONT,
+                          }),
+                        ],
+                      })
+                  )
+                : [
+                    new Paragraph({
+                      children: [
+                        new TextRun({
+                          text: "—",
+                          color: TEXT_MUTED,
+                          size: 20,
+                          font: FONT,
+                        }),
+                      ],
+                    }),
+                  ]),
+            ],
+          }),
+        ],
+      }),
+    ],
+  })
+}
+
+/**
+ * 3-Column Metric Box Card matching the PDF's gray rounded stat strips
+ */
+function buildMetricStrip(
+  cols: Array<{ label: string; value: string; sub?: string; valueColor?: string }>,
+  dark = false
+): Table {
+  const fill = dark ? DARK_BG : SOFT_GRAY
+  const borderColor = dark ? DARK_BG : BORDER_GRAY
+  const widthPct = Math.floor(100 / cols.length)
+
+  return new Table({
+    width: { size: 100, type: WidthType.PERCENTAGE },
+    borders: {
+      top: { style: BorderStyle.SINGLE, size: 8, color: borderColor },
+      bottom: { style: BorderStyle.SINGLE, size: 8, color: borderColor },
+      left: { style: BorderStyle.SINGLE, size: 8, color: borderColor },
+      right: { style: BorderStyle.SINGLE, size: 8, color: borderColor },
+      insideHorizontal: { style: BorderStyle.NONE, size: 0, color: borderColor },
+      insideVertical: { style: BorderStyle.SINGLE, size: 4, color: dark ? "334155" : "E2E8F0" },
+    },
+    rows: [
+      new TableRow({
+        children: cols.map(
+          (c) =>
+            new TableCell({
+              width: { size: widthPct, type: WidthType.PERCENTAGE },
+              shading: { type: ShadingType.CLEAR, color: "auto", fill },
+              margins: { top: 180, bottom: 180, left: 200, right: 160 },
+              children: [
+                new Paragraph({
+                  spacing: { after: 60 },
+                  children: [
+                    new TextRun({
+                      text: c.label.toUpperCase(),
+                      bold: true,
+                      color: dark ? "94A3B8" : TEXT_MUTED,
+                      size: 15, // 7.5pt
+                      font: FONT,
+                    }),
+                  ],
+                }),
+                new Paragraph({
+                  spacing: { after: c.sub ? 40 : 0 },
+                  children: [
+                    new TextRun({
+                      text: c.value,
+                      bold: true,
+                      color: c.valueColor || (dark ? "FFFFFF" : TEXT_DARK),
+                      size: 30, // 15pt bold
+                      font: FONT,
+                    }),
+                  ],
+                }),
+                ...(c.sub
+                  ? [
+                      new Paragraph({
+                        children: [
+                          new TextRun({
+                            text: c.sub,
+                            bold: true,
+                            color: dark ? "CBD5E1" : TEXT_MUTED,
+                            size: 16,
+                            font: FONT,
+                          }),
+                        ],
+                      }),
+                    ]
+                  : []),
+              ],
+            })
+        ),
+      }),
+    ],
+  })
+}
+
+/**
+ * Framed 4:3 Image Box matching the PDF's black-bordered map plates
+ */
+function buildImagePlate(
+  img: { data: Uint8Array; type: "jpg" | "png" },
+  caption: string,
+  width = 460,
+  height = 345
+): Table {
+  return new Table({
+    width: { size: 100, type: WidthType.PERCENTAGE },
+    borders: {
+      top: { style: BorderStyle.SINGLE, size: 12, color: TEXT_DARK },
+      bottom: { style: BorderStyle.SINGLE, size: 12, color: TEXT_DARK },
+      left: { style: BorderStyle.SINGLE, size: 12, color: TEXT_DARK },
+      right: { style: BorderStyle.SINGLE, size: 12, color: TEXT_DARK },
+      insideHorizontal: { style: BorderStyle.NONE, size: 0, color: "FFFFFF" },
+      insideVertical: { style: BorderStyle.NONE, size: 0, color: "FFFFFF" },
+    },
+    rows: [
+      new TableRow({
+        children: [
+          new TableCell({
+            shading: { type: ShadingType.CLEAR, color: "auto", fill: DARK_BG },
+            margins: { top: 80, bottom: 80, left: 80, right: 80 },
+            children: [
+              new Paragraph({
+                alignment: AlignmentType.CENTER,
+                children: [
+                  new ImageRun({
+                    data: img.data,
+                    type: img.type,
+                    transformation: { width, height },
+                  }),
+                ],
+              }),
+            ],
+          }),
+        ],
+      }),
+      new TableRow({
+        children: [
+          new TableCell({
+            shading: { type: ShadingType.CLEAR, color: "auto", fill: SOFT_GRAY },
+            margins: { top: 70, bottom: 70, left: 160, right: 160 },
+            children: [
+              new Paragraph({
+                alignment: AlignmentType.CENTER,
+                children: [
+                  new TextRun({
+                    text: caption.toUpperCase(),
+                    bold: true,
+                    color: TEXT_MUTED,
+                    size: 15,
+                    font: FONT,
+                  }),
+                ],
+              }),
+            ],
+          }),
+        ],
+      }),
+    ],
+  })
+}
+
+function makeTableCell(
   text: string,
   opts: {
     bold?: boolean
@@ -271,7 +586,8 @@ function makeCell(
     shading: opts.fill
       ? { type: ShadingType.CLEAR, color: "auto", fill: opts.fill }
       : undefined,
-    margins: { top: 100, bottom: 100, left: 140, right: 140 },
+    margins: { top: 110, bottom: 110, left: 140, right: 140 },
+    verticalAlign: VerticalAlign.CENTER,
     children: [
       new Paragraph({
         alignment: opts.align || AlignmentType.LEFT,
@@ -279,9 +595,9 @@ function makeCell(
           new TextRun({
             text,
             bold: opts.bold,
-            color: opts.color || "111827",
+            color: opts.color || TEXT_DARK,
             size: opts.size || 19,
-            font: "Calibri",
+            font: FONT,
           }),
         ],
       }),
@@ -289,65 +605,14 @@ function makeCell(
   })
 }
 
-function sectionHeader(kicker: string, heading: string): Paragraph[] {
-  return [
-    new Paragraph({
-      spacing: { before: 80, after: 40 },
-      children: [
-        new TextRun({
-          text: kicker.toUpperCase(),
-          bold: true,
-          color: "2D5BFF",
-          size: 16,
-          font: "Calibri",
-        }),
-      ],
-    }),
-    new Paragraph({
-      spacing: { after: 180 },
-      border: {
-        bottom: { color: "111827", space: 6, style: BorderStyle.SINGLE, size: 12 },
-      },
-      children: [
-        new TextRun({
-          text: heading.toUpperCase(),
-          bold: true,
-          color: "111827",
-          size: 32,
-          font: "Calibri",
-        }),
-      ],
-    }),
-  ]
-}
-
-function subHeading(text: string): Paragraph {
-  return new Paragraph({
-    spacing: { before: 180, after: 80 },
-    children: [
-      new TextRun({
-        text: text.toUpperCase(),
-        bold: true,
-        color: "374151",
-        size: 18,
-        font: "Calibri",
-      }),
-    ],
-  })
-}
-
-const tableBorders = {
-  top: { style: BorderStyle.SINGLE, size: 4, color: "D1D5DB" },
-  bottom: { style: BorderStyle.SINGLE, size: 4, color: "D1D5DB" },
-  left: { style: BorderStyle.SINGLE, size: 4, color: "D1D5DB" },
-  right: { style: BorderStyle.SINGLE, size: 4, color: "D1D5DB" },
-  insideHorizontal: { style: BorderStyle.SINGLE, size: 4, color: "E5E7EB" },
-  insideVertical: { style: BorderStyle.SINGLE, size: 4, color: "E5E7EB" },
+function spacer(pts = 160): Paragraph {
+  return new Paragraph({ spacing: { before: pts, after: 0 }, children: [] })
 }
 
 /**
- * Generates and downloads an editable Microsoft Word (.docx) cadastral dossier
- * complete with embedded 4:3 cover & parcel images, metrics tables, and full text.
+ * Generates and downloads a richly styled, editable Microsoft Word (.docx) dossier
+ * visually matching the A4 PDF report layout (dark hero cards, bordered callout boxes,
+ * bold typography, and embedded 4:3 cover & parcel images).
  */
 export async function exportReportToWord({
   title,
@@ -361,6 +626,7 @@ export async function exportReportToWord({
 }: EstateBookReportProps): Promise<void> {
   const currentDate = format(new Date(), "PPP")
   const fileDate = format(new Date(), "yyyy-MM-dd")
+  const auditCode = `AUDIT-${Math.random().toString(36).substring(2, 8).toUpperCase()}`
   const safeFileName = (title || "GeoMapping_Report")
     .replace(/[^a-zA-Z0-9_\- ]/g, "")
     .trim()
@@ -369,79 +635,107 @@ export async function exportReportToWord({
   const children: Array<Paragraph | Table> = []
 
   // =========================================================================
-  // PAGE 1: COVER PAGE
+  // PAGE 1: FORMAL COVER PAGE (Matches PDF Page 1)
   // =========================================================================
   children.push(
+    buildPageHeader("GeoMapping Systems", "Cadastral Dossier", {
+      label: "WGS-84 Certified",
+      fill: DARK_BG,
+      color: "FFFFFF",
+    }),
+    spacer(420),
     new Paragraph({
-      spacing: { after: 80 },
+      spacing: { after: 100 },
       children: [
         new TextRun({
-          text: "GEOMAPPING SYSTEMS  •  CADASTRAL DOSSIER",
+          text: "MASTER ESTATE PORTFOLIO",
           bold: true,
-          color: "2D5BFF",
-          size: 20,
-          font: "Calibri",
+          color: TEXT_MUTED,
+          size: 20, // 10pt
+          font: FONT,
         }),
       ],
     }),
     new Paragraph({
-      spacing: { before: 240, after: 160 },
-      border: {
-        bottom: { color: "111827", space: 10, style: BorderStyle.SINGLE, size: 24 },
-      },
+      spacing: { after: 180 },
       children: [
         new TextRun({
           text: (title || "Comprehensive Land Holding Portfolio").toUpperCase(),
           bold: true,
-          color: "111827",
-          size: 52,
-          font: "Calibri",
+          color: TEXT_DARK,
+          size: 56, // 28pt extra-bold
+          font: FONT,
         }),
       ],
     }),
     new Paragraph({
-      spacing: { before: 160, after: 360 },
+      spacing: { after: 360, line: 320 },
       children: [
         new TextRun({
-          text: "Geodetic spatial analysis, boundary verifications, and net productive acreage audit for commercial land stewardship.",
-          color: "4B5563",
+          text: "Geodetic spatial analysis, perimeter verifications, and net productive acreage audit for commercial agriculture and estate stewardship.",
+          color: "475569",
           size: 22,
-          font: "Calibri",
+          font: FONT,
         }),
       ],
     }),
+    buildMetricStrip([
+      { label: "Total Net Area", value: formatArea(summary.net, unit), valueColor: BRAND_BLUE },
+      { label: "Efficiency", value: `${(summary.efficiency || 0).toFixed(1)}%` },
+      { label: "Audited Holdings", value: `${summary.count} Sites`, sub: `${summary.totalComponents} Components` },
+    ]),
+    spacer(260),
+    buildCalloutBox(
+      `Audited Sector Holdings (${summary.items.length})`,
+      summary.items.map((h) => `•  ${h.name.toUpperCase()} — ${formatArea(h.net, unit)} (${h.items.length} parcels)`).join("\n"),
+      { fill: SOFT_GRAY, accentColor: BRAND_BLUE, labelColor: TEXT_MUTED }
+    ),
+    spacer(500),
     new Table({
       width: { size: 100, type: WidthType.PERCENTAGE },
-      borders: tableBorders,
+      borders: {
+        ...noBorders,
+        top: { style: BorderStyle.SINGLE, size: 12, color: TEXT_DARK },
+      },
       rows: [
         new TableRow({
           children: [
-            makeCell("TOTAL NET AREA", { bold: true, color: "FFFFFF", fill: "111827", size: 17, widthPct: 34 }),
-            makeCell("EFFICIENCY", { bold: true, color: "FFFFFF", fill: "111827", size: 17, widthPct: 33 }),
-            makeCell("AUDITED HOLDINGS", { bold: true, color: "FFFFFF", fill: "111827", size: 17, widthPct: 33 }),
+            new TableCell({
+              width: { size: 50, type: WidthType.PERCENTAGE },
+              margins: { top: 140, bottom: 40, left: 0, right: 0 },
+              children: [
+                new Paragraph({
+                  children: [
+                    new TextRun({ text: "AUDITOR", bold: true, color: TEXT_MUTED, size: 15, font: FONT }),
+                  ],
+                }),
+                new Paragraph({
+                  children: [
+                    new TextRun({ text: userName.toUpperCase(), bold: true, color: TEXT_DARK, size: 22, font: FONT }),
+                  ],
+                }),
+              ],
+            }),
+            new TableCell({
+              width: { size: 50, type: WidthType.PERCENTAGE },
+              margins: { top: 140, bottom: 40, left: 0, right: 0 },
+              children: [
+                new Paragraph({
+                  alignment: AlignmentType.RIGHT,
+                  children: [
+                    new TextRun({ text: currentDate, bold: true, color: TEXT_DARK, size: 20, font: FONT }),
+                  ],
+                }),
+                new Paragraph({
+                  alignment: AlignmentType.RIGHT,
+                  children: [
+                    new TextRun({ text: `REF: ${auditCode}  •  EDITION 2026`, bold: true, color: BRAND_BLUE, size: 16, font: FONT }),
+                  ],
+                }),
+              ],
+            }),
           ],
         }),
-        new TableRow({
-          children: [
-            makeCell(formatArea(summary.net, unit), { bold: true, color: "2D5BFF", fill: "F9FAFB", size: 28 }),
-            makeCell(`${(summary.efficiency || 0).toFixed(1)}%`, { bold: true, fill: "F9FAFB", size: 28 }),
-            makeCell(`${summary.count} Sites (${summary.totalComponents} Layers)`, { bold: true, fill: "F9FAFB", size: 24 }),
-          ],
-        }),
-      ],
-    }),
-    new Paragraph({
-      spacing: { before: 400, after: 80 },
-      children: [
-        new TextRun({ text: "Prepared By: ", bold: true, size: 20, color: "4B5563", font: "Calibri" }),
-        new TextRun({ text: userName.toUpperCase(), bold: true, size: 20, color: "111827", font: "Calibri" }),
-      ],
-    }),
-    new Paragraph({
-      spacing: { after: 200 },
-      children: [
-        new TextRun({ text: "Audit Date: ", bold: true, size: 20, color: "4B5563", font: "Calibri" }),
-        new TextRun({ text: currentDate, size: 20, color: "111827", font: "Calibri" }),
       ],
     }),
     new Paragraph({ children: [new PageBreak()] })
@@ -451,22 +745,40 @@ export async function exportReportToWord({
   // PAGE 2: EXECUTIVE SUMMARY, USAGE & STRATEGIC INTENT
   // =========================================================================
   children.push(
-    ...sectionHeader("Executive Summary", "I. Strategic Estate Overview"),
-    subHeading("Land Characterization Narrative"),
-    ...textParagraphs(
+    buildPageHeader("Executive Summary", "I. Strategic Estate Overview", {
+      label: "Section I",
+      fill: DARK_BG,
+      color: "FFFFFF",
+    }),
+    spacer(200),
+    buildCalloutBox(
+      "Land Characterization Narrative",
       overview ||
         "Comprehensive survey characterization pending agent narrative generation. Multi-sector boundaries verified against WGS-84 reference ellipsoid.",
-      { italic: true }
+      { fill: SOFT_GRAY, accentColor: TEXT_DARK, labelColor: BRAND_BLUE, italic: true, thickLeftAccent: true }
     ),
-    subHeading("Current Usage Status"),
-    ...textParagraphs(
+    spacer(180),
+    buildCalloutBox(
+      "Current Usage Status",
       usage ||
-        "Active continuous agricultural crop production and land management across all verified parcel boundaries."
+        "Active continuous agricultural crop production and land management across all verified parcel boundaries.",
+      { fill: SOFT_GRAY, accentColor: BORDER_GRAY, labelColor: TEXT_DARK }
     ),
-    subHeading("Strategic Land Intent"),
-    ...textParagraphs(
+    spacer(180),
+    buildCalloutBox(
+      "Strategic Land Intent",
       intent ||
-        "Optimizing net workable land efficiency, reducing non-productive buffer zones, and preserving environmental headlands."
+        "Optimizing net workable land efficiency, reducing non-productive buffer zones, and preserving environmental headlands.",
+      { fill: SOFT_BLUE, accentColor: BRAND_BLUE, labelColor: BRAND_BLUE }
+    ),
+    spacer(200),
+    buildMetricStrip(
+      [
+        { label: "Portfolio Net Usable Extent", value: formatArea(summary.net, unit), valueColor: "FFFFFF" },
+        { label: "Calculated Efficiency", value: `${(summary.efficiency || 0).toFixed(1)}%`, valueColor: "4ADE80" },
+        { label: "Verified Components", value: `${summary.totalComponents} Layers`, valueColor: "93C5FD" },
+      ],
+      true
     ),
     new Paragraph({ children: [new PageBreak()] })
   )
@@ -475,48 +787,63 @@ export async function exportReportToWord({
   // PAGE 3: SECTOR SPATIAL LEDGER
   // =========================================================================
   children.push(
-    ...sectionHeader("Technical Analytics", "II. Sector Spatial Ledger"),
+    buildPageHeader("Technical Analytics", "II. Sector Spatial Ledger", {
+      label: "Section II",
+      fill: DARK_BG,
+      color: "FFFFFF",
+    }),
+    spacer(200),
+    buildMetricStrip(
+      [
+        { label: "Total Net Productive Land", value: formatArea(summary.net, unit), valueColor: "FFFFFF" },
+        { label: "Portfolio Efficiency", value: `${(summary.efficiency || 0).toFixed(1)}%`, valueColor: "60A5FA" },
+        { label: "Total Gross Extent", value: formatArea(summary.gross, unit), valueColor: "E2E8F0" },
+      ],
+      true
+    ),
+    spacer(200),
     new Table({
       width: { size: 100, type: WidthType.PERCENTAGE },
-      borders: tableBorders,
+      borders: cleanTableBorders,
       rows: [
         new TableRow({
           children: [
-            makeCell("SECTOR / HOLDING", { bold: true, color: "FFFFFF", fill: "111827", size: 17, widthPct: 32 }),
-            makeCell("GROSS", { bold: true, color: "FFFFFF", fill: "111827", size: 17, align: AlignmentType.RIGHT, widthPct: 17 }),
-            makeCell("WORKABLE", { bold: true, color: "FFFFFF", fill: "111827", size: 17, align: AlignmentType.RIGHT, widthPct: 17 }),
-            makeCell("OBSTACLES", { bold: true, color: "FFFFFF", fill: "111827", size: 17, align: AlignmentType.RIGHT, widthPct: 17 }),
-            makeCell("NET AREA", { bold: true, color: "FFFFFF", fill: "111827", size: 17, align: AlignmentType.RIGHT, widthPct: 17 }),
+            makeTableCell("SECTOR / HOLDING", { bold: true, color: "FFFFFF", fill: DARK_BG, size: 16, widthPct: 32 }),
+            makeTableCell("GROSS", { bold: true, color: "FFFFFF", fill: DARK_BG, size: 16, align: AlignmentType.RIGHT, widthPct: 17 }),
+            makeTableCell("WORKABLE", { bold: true, color: "FFFFFF", fill: DARK_BG, size: 16, align: AlignmentType.RIGHT, widthPct: 17 }),
+            makeTableCell("OBSTACLES", { bold: true, color: "FFFFFF", fill: DARK_BG, size: 16, align: AlignmentType.RIGHT, widthPct: 17 }),
+            makeTableCell("NET AREA", { bold: true, color: "FFFFFF", fill: DARK_BG, size: 16, align: AlignmentType.RIGHT, widthPct: 17 }),
           ],
         }),
         ...summary.items.map(
           (h, idx) =>
             new TableRow({
               children: [
-                makeCell(`${h.name} (${h.items.length} parcels)`, { bold: true, fill: idx % 2 ? "F9FAFB" : "FFFFFF" }),
-                makeCell(h.gross > 0 ? formatArea(h.gross, unit) : "—", { align: AlignmentType.RIGHT, fill: idx % 2 ? "F9FAFB" : "FFFFFF" }),
-                makeCell(formatArea(h.working, unit), { align: AlignmentType.RIGHT, fill: idx % 2 ? "F9FAFB" : "FFFFFF" }),
-                makeCell(h.obstacle > 0 ? `-${formatArea(h.obstacle, unit)}` : "0.00", {
-                  align: AlignmentType.RIGHT,
-                  color: "DC2626",
-                  fill: idx % 2 ? "F9FAFB" : "FFFFFF",
-                }),
-                makeCell(`${formatArea(h.net, unit)} (${h.efficiency.toFixed(1)}%)`, {
+                makeTableCell(`${h.name.toUpperCase()} (${h.items.length} parcels)`, { bold: true, fill: idx % 2 ? SOFT_GRAY : "FFFFFF" }),
+                makeTableCell(h.gross > 0 ? formatArea(h.gross, unit) : "—", { align: AlignmentType.RIGHT, fill: idx % 2 ? SOFT_GRAY : "FFFFFF" }),
+                makeTableCell(formatArea(h.working, unit), { align: AlignmentType.RIGHT, fill: idx % 2 ? SOFT_GRAY : "FFFFFF" }),
+                makeTableCell(h.obstacle > 0 ? `-${formatArea(h.obstacle, unit)}` : "0.00", {
                   bold: true,
-                  color: "2D5BFF",
+                  color: "DC2626",
                   align: AlignmentType.RIGHT,
-                  fill: idx % 2 ? "F9FAFB" : "FFFFFF",
+                  fill: idx % 2 ? SOFT_GRAY : "FFFFFF",
+                }),
+                makeTableCell(`${formatArea(h.net, unit)} (${h.efficiency.toFixed(1)}%)`, {
+                  bold: true,
+                  color: BRAND_BLUE,
+                  align: AlignmentType.RIGHT,
+                  fill: idx % 2 ? SOFT_GRAY : "FFFFFF",
                 }),
               ],
             })
         ),
         new TableRow({
           children: [
-            makeCell("TOTAL PORTFOLIO", { bold: true, fill: "E5E7EB" }),
-            makeCell(formatArea(summary.gross, unit), { bold: true, align: AlignmentType.RIGHT, fill: "E5E7EB" }),
-            makeCell(formatArea(summary.working, unit), { bold: true, align: AlignmentType.RIGHT, fill: "E5E7EB" }),
-            makeCell(`-${formatArea(summary.obstacle, unit)}`, { bold: true, color: "DC2626", align: AlignmentType.RIGHT, fill: "E5E7EB" }),
-            makeCell(formatArea(summary.net, unit), { bold: true, color: "2D5BFF", align: AlignmentType.RIGHT, fill: "E5E7EB" }),
+            makeTableCell("TOTAL PORTFOLIO", { bold: true, fill: "E2E8F0", size: 18 }),
+            makeTableCell(formatArea(summary.gross, unit), { bold: true, align: AlignmentType.RIGHT, fill: "E2E8F0", size: 18 }),
+            makeTableCell(formatArea(summary.working, unit), { bold: true, align: AlignmentType.RIGHT, fill: "E2E8F0", size: 18 }),
+            makeTableCell(`-${formatArea(summary.obstacle, unit)}`, { bold: true, color: "DC2626", align: AlignmentType.RIGHT, fill: "E2E8F0", size: 18 }),
+            makeTableCell(formatArea(summary.net, unit), { bold: true, color: BRAND_BLUE, align: AlignmentType.RIGHT, fill: "E2E8F0", size: 20 }),
           ],
         }),
       ],
@@ -531,61 +858,57 @@ export async function exportReportToWord({
     const holding = summary.items[hIdx]
 
     children.push(
-      ...sectionHeader(
-        `Sector ${hIdx + 1} of ${summary.items.length}`,
-        `${holding.name} — Holding Overview`
-      )
+      buildPageHeader(`Sector ${hIdx + 1} of ${summary.items.length}`, holding.name, {
+        label: `${holding.items.length} Parcels`,
+        fill: BRAND_BLUE,
+        color: "FFFFFF",
+      }),
+      spacer(180),
+      buildMetricStrip([
+        { label: "Net Land", value: formatArea(holding.net, unit), valueColor: BRAND_BLUE },
+        { label: "Working Extent", value: formatArea(holding.working, unit) },
+        { label: "Obstacles", value: `-${formatArea(holding.obstacle, unit)}`, valueColor: "DC2626" },
+      ]),
+      spacer(180)
     )
 
-    // Holding overview snapshot image (saved cover or auto-rendered 4:3 satellite plate)
     const overviewImg =
       (await fetchImageBytes(holdingMapSnapshots[holding.name])) ||
       (await renderCadastralPlateBytes(holding.items))
     if (overviewImg) {
       children.push(
-        new Paragraph({
-          alignment: AlignmentType.CENTER,
-          spacing: { before: 120, after: 200 },
-          children: [
-            new ImageRun({
-              data: overviewImg.data,
-              type: overviewImg.type,
-              transformation: { width: 480, height: 360 },
-            }),
-          ],
-        })
+        buildImagePlate(overviewImg, `${holding.name} • Cadastral Overview Plate (4:3 Standard)`, 460, 345),
+        spacer(180)
       )
     }
 
-    // Parcel Inventory Schedule for this holding
     children.push(
-      subHeading(`Parcel Inventory (${holding.items.length} Components)`),
       new Table({
         width: { size: 100, type: WidthType.PERCENTAGE },
-        borders: tableBorders,
+        borders: cleanTableBorders,
         rows: [
           new TableRow({
             children: [
-              makeCell("FIELD / PARCEL", { bold: true, color: "FFFFFF", fill: "111827", size: 17, widthPct: 35 }),
-              makeCell("CLASSIFICATION", { bold: true, color: "FFFFFF", fill: "111827", size: 17, widthPct: 25 }),
-              makeCell("ROLE", { bold: true, color: "FFFFFF", fill: "111827", size: 17, widthPct: 20 }),
-              makeCell("EXTENT", { bold: true, color: "FFFFFF", fill: "111827", size: 17, align: AlignmentType.RIGHT, widthPct: 20 }),
+              makeTableCell("FIELD / PARCEL", { bold: true, color: "FFFFFF", fill: DARK_BG, size: 16, widthPct: 36 }),
+              makeTableCell("CLASSIFICATION", { bold: true, color: "FFFFFF", fill: DARK_BG, size: 16, widthPct: 24 }),
+              makeTableCell("ROLE", { bold: true, color: "FFFFFF", fill: DARK_BG, size: 16, widthPct: 20 }),
+              makeTableCell("EXTENT", { bold: true, color: "FFFFFF", fill: DARK_BG, size: 16, align: AlignmentType.RIGHT, widthPct: 20 }),
             ],
           }),
           ...holding.items.map(
             (p, pIdx) =>
               new TableRow({
                 children: [
-                  makeCell(p.title || `Parcel #${pIdx + 1}`, { bold: true, fill: pIdx % 2 ? "F9FAFB" : "FFFFFF" }),
-                  makeCell(p.classification || "Arable Land", { fill: pIdx % 2 ? "F9FAFB" : "FFFFFF" }),
-                  makeCell((p.role || "working").toUpperCase(), {
+                  makeTableCell((p.title || `Parcel #${pIdx + 1}`).toUpperCase(), { bold: true, fill: pIdx % 2 ? SOFT_GRAY : "FFFFFF" }),
+                  makeTableCell(p.classification || "Arable Land", { fill: pIdx % 2 ? SOFT_GRAY : "FFFFFF" }),
+                  makeTableCell((p.role || "working").toUpperCase(), {
                     bold: true,
-                    color: p.role === "obstacle" ? "DC2626" : p.role === "perimeter" ? "111827" : "16A34A",
-                    fill: pIdx % 2 ? "F9FAFB" : "FFFFFF",
+                    color: p.role === "obstacle" ? "DC2626" : p.role === "perimeter" ? TEXT_DARK : "16A34A",
+                    fill: pIdx % 2 ? SOFT_GRAY : "FFFFFF",
                   }),
-                  makeCell(
+                  makeTableCell(
                     p.type === "area" ? formatArea(p.value, unit) : formatDistance(p.value, "km"),
-                    { bold: true, align: AlignmentType.RIGHT, fill: pIdx % 2 ? "F9FAFB" : "FFFFFF" }
+                    { bold: true, align: AlignmentType.RIGHT, fill: pIdx % 2 ? SOFT_GRAY : "FFFFFF" }
                   ),
                 ],
               })
@@ -598,71 +921,67 @@ export async function exportReportToWord({
     // Individual Parcel Profiles
     for (let pIdx = 0; pIdx < holding.items.length; pIdx++) {
       const parcel = holding.items[pIdx]
+      const roleLabel = (parcel.role || "working").toUpperCase()
+      const roleFill =
+        parcel.role === "perimeter" ? DARK_BG : parcel.role === "obstacle" ? "DC2626" : "16A34A"
+
       children.push(
-        ...sectionHeader(
+        buildPageHeader(
           `${holding.name} • Parcel Profile`,
-          parcel.title || `Parcel #${pIdx + 1}`
+          parcel.title || `Parcel #${pIdx + 1}`,
+          { label: roleLabel, fill: roleFill, color: "FFFFFF" }
         ),
-        new Table({
-          width: { size: 100, type: WidthType.PERCENTAGE },
-          borders: tableBorders,
-          rows: [
-            new TableRow({
-              children: [
-                makeCell("ENCLOSED AREA", { bold: true, fill: "F3F4F6", size: 16, widthPct: 34 }),
-                makeCell("CLASSIFICATION", { bold: true, fill: "F3F4F6", size: 16, widthPct: 33 }),
-                makeCell("FIELD GROUP / ROLE", { bold: true, fill: "F3F4F6", size: 16, widthPct: 33 }),
-              ],
-            }),
-            new TableRow({
-              children: [
-                makeCell(
-                  parcel.type === "area"
-                    ? `${formatArea(parcel.value, unit)} (${formatArea(parcel.value, "hectares")})`
-                    : formatDistance(parcel.value, "km"),
-                  { bold: true, color: "2D5BFF", size: 22 }
-                ),
-                makeCell(parcel.classification || "Arable Land", { bold: true, size: 20 }),
-                makeCell(
-                  `${parcel.fieldGroup || holding.name} • ${(parcel.role || "working").toUpperCase()}`,
-                  { bold: true, size: 20 }
-                ),
-              ],
-            }),
-          ],
-        })
+        spacer(160),
+        buildMetricStrip([
+          {
+            label: "Enclosed Area",
+            value:
+              parcel.type === "area"
+                ? formatArea(parcel.value, unit)
+                : formatDistance(parcel.value, "km"),
+            sub: parcel.type === "area" ? formatArea(parcel.value, "hectares") : undefined,
+            valueColor: BRAND_BLUE,
+          },
+          {
+            label: "Classification",
+            value: (parcel.classification || "Arable Land").toUpperCase(),
+          },
+          {
+            label: "Field Group",
+            value: (parcel.fieldGroup || holding.name).toUpperCase(),
+          },
+        ]),
+        spacer(180)
       )
 
-      // Embedded 4:3 Stored Parcel Image (or auto-rendered 4:3 satellite plate)
       const parcelImg =
         (await fetchImageBytes(parcel.imageUrl || parcel.fieldPhotoUrl)) ||
         (await renderCadastralPlateBytes([parcel]))
       if (parcelImg) {
         children.push(
-          new Paragraph({
-            alignment: AlignmentType.CENTER,
-            spacing: { before: 160, after: 160 },
-            children: [
-              new ImageRun({
-                data: parcelImg.data,
-                type: parcelImg.type,
-                transformation: { width: 440, height: 330 },
-              }),
-            ],
-          })
+          buildImagePlate(
+            parcelImg,
+            `${parcel.title || `Parcel #${pIdx + 1}`} • ${roleLabel} (${
+              parcel.type === "area" ? formatArea(parcel.value, unit) : formatDistance(parcel.value, "km")
+            })`,
+            440,
+            330
+          ),
+          spacer(180)
         )
       }
 
       children.push(
-        subHeading("Technician Remarks"),
-        ...textParagraphs(
+        buildCalloutBox(
+          "Technician Remarks",
           parcel.description?.trim() || "Standard perimeter alignment.",
-          { italic: true }
+          { fill: SOFT_GRAY, accentColor: TEXT_DARK, labelColor: TEXT_MUTED, italic: true, thickLeftAccent: true }
         ),
-        subHeading("AI Spatial Metric"),
-        ...textParagraphs(
-          parcel.aiInsight?.trim() ||
-            "Terrain gradient verified for agricultural stewardship."
+        spacer(140),
+        buildCalloutBox(
+          "AI Spatial Metric",
+          parcel.aiInsight?.trim() || "Terrain gradient verified for agricultural stewardship.",
+          { fill: SOFT_BLUE, accentColor: BRAND_BLUE, labelColor: BRAND_BLUE, thickLeftAccent: true }
         ),
         new Paragraph({ children: [new PageBreak()] })
       )
@@ -673,30 +992,45 @@ export async function exportReportToWord({
   // FINAL PAGE: CERTIFICATION SIGN-OFF
   // =========================================================================
   children.push(
-    ...sectionHeader("Legal Certification", "III. Attestation Sign-Off"),
-    ...textParagraphs(
-      "All parcel areas have been computed using WGS 84 spherical Earth geodesic polygon integration. Working parcels are audited against internal obstacles to establish net productive land area."
+    buildPageHeader("Legal Certification", "III. Attestation Sign-Off", {
+      label: "Appendix A",
+      fill: DARK_BG,
+      color: "FFFFFF",
+    }),
+    spacer(200),
+    buildCalloutBox(
+      "Geodesic Methodology & Verification",
+      "Geodesic Calculation: All areas computed using WGS 84 spherical Earth polygon integration (a = 6,378,137m).\nHierarchical Deductions: Working parcels are strictly audited against internal obstacles to calculate Net Productive Utility.\nAudit Ledger Reference: " + auditCode,
+      { fill: SOFT_GRAY, accentColor: TEXT_DARK, labelColor: TEXT_DARK }
     ),
+    spacer(240),
     new Table({
       width: { size: 100, type: WidthType.PERCENTAGE },
-      borders: tableBorders,
+      borders: {
+        top: { style: BorderStyle.SINGLE, size: 16, color: TEXT_DARK },
+        bottom: { style: BorderStyle.SINGLE, size: 16, color: TEXT_DARK },
+        left: { style: BorderStyle.SINGLE, size: 16, color: TEXT_DARK },
+        right: { style: BorderStyle.SINGLE, size: 16, color: TEXT_DARK },
+        insideHorizontal: { style: BorderStyle.SINGLE, size: 6, color: BORDER_GRAY },
+        insideVertical: { style: BorderStyle.SINGLE, size: 6, color: BORDER_GRAY },
+      },
       rows: [
         new TableRow({
           children: [
-            makeCell("AUDITOR NAME", { bold: true, fill: "F3F4F6", size: 16, widthPct: 50 }),
-            makeCell("DATE", { bold: true, fill: "F3F4F6", size: 16, widthPct: 50 }),
+            makeTableCell("AUDITOR NAME", { bold: true, fill: SOFT_GRAY, color: TEXT_MUTED, size: 15, widthPct: 50 }),
+            makeTableCell("CERTIFICATION DATE", { bold: true, fill: SOFT_GRAY, color: TEXT_MUTED, size: 15, widthPct: 50 }),
           ],
         }),
         new TableRow({
           children: [
-            makeCell(userName.toUpperCase(), { bold: true, size: 21 }),
-            makeCell(currentDate, { bold: true, size: 21 }),
+            makeTableCell(userName.toUpperCase(), { bold: true, size: 22 }),
+            makeTableCell(currentDate, { bold: true, size: 22 }),
           ],
         }),
         new TableRow({
           children: [
-            makeCell("SIGNATURE: _______________________________", { fill: "F9FAFB", size: 19 }),
-            makeCell("STATUS: VERIFIED", { bold: true, color: "16A34A", fill: "F9FAFB", size: 19 }),
+            makeTableCell("SIGNATURE:  ______________________________", { fill: SOFT_GRAY, bold: true, size: 19 }),
+            makeTableCell("STATUS:  VERIFIED & ARCHIVED", { fill: SOFT_GRAY, bold: true, color: "16A34A", size: 19 }),
           ],
         }),
       ],
@@ -707,19 +1041,30 @@ export async function exportReportToWord({
     creator: "GeoMapping Systems",
     title: title || "Cadastral Estate Audit",
     description: "GeoMapping Cadastral Portfolio Dossier",
+    styles: {
+      default: {
+        document: {
+          run: {
+            font: FONT,
+            size: 21,
+            color: TEXT_DARK,
+          },
+        },
+      },
+    },
     sections: [
       {
         properties: {
           page: {
             size: {
-              width: 11906, // A4 width in twips (210mm)
-              height: 16838, // A4 height in twips (297mm)
+              width: 11906, // A4 width (210mm)
+              height: 16838, // A4 height (297mm)
             },
             margin: {
-              top: 1080,
-              right: 1080,
-              bottom: 1080,
-              left: 1080,
+              top: 900,
+              right: 900,
+              bottom: 900,
+              left: 900,
             },
           },
         },
