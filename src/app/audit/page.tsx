@@ -515,8 +515,12 @@ export default function EstateAuditPage() {
             </div>
 
             <Button className="rounded-xl font-black uppercase tracking-widest text-[10px] h-11 px-6 shadow-xl gap-2 bg-primary text-white" onClick={() => {
-              if (viewFormat !== 'a4') setViewFormat('a4');
-              setTimeout(() => window.print(), 100);
+              if (viewFormat !== 'a4') {
+                setViewFormat('a4');
+                setTimeout(() => window.print(), 750);
+              } else {
+                window.print();
+              }
             }}>
               <Printer className="h-4 w-4" /> Print / Save PDF
             </Button>

@@ -399,8 +399,8 @@ export function EstateBookReport({
                     <p className="text-[10px] font-black uppercase tracking-widest text-gray-500 flex items-center gap-1.5">
                       <ImageIcon className="h-3.5 w-3.5 text-primary" /> Sector Satellite / Topographic Plate
                     </p>
-                    <div className="w-full aspect-[16/9] max-h-[300px] border-2 border-black rounded-2xl overflow-hidden bg-muted flex items-center justify-center">
-                      <img src={holdingSnapshot} alt={`${holding.name} Map Plate`} className="w-full h-full object-cover" />
+                    <div className="w-full max-w-[440px] mx-auto aspect-[4/3] border-2 border-black rounded-2xl overflow-hidden bg-slate-950 flex items-center justify-center">
+                      <img src={holdingSnapshot} alt={`${holding.name} Map Plate`} className="w-full h-full object-contain" />
                     </div>
                   </div>
                 ) : (
@@ -412,7 +412,8 @@ export function EstateBookReport({
                       items={holding.items}
                       holdingName={holding.name}
                       unit={unit}
-                      className="max-h-[320px]"
+                      aspectRatio="aspect-[4/3]"
+                      className="w-full max-w-[420px] mx-auto"
                     />
                   </div>
                 )}
@@ -531,8 +532,8 @@ export function EstateBookReport({
                         <p className="text-[10px] font-black uppercase tracking-widest text-gray-500 flex items-center gap-1.5">
                           <ImageIcon className="h-3.5 w-3.5 text-primary" /> On-Site Technician Field Photo
                         </p>
-                        <div className="w-full aspect-[21/9] max-h-[220px] rounded-xl overflow-hidden border border-black/10">
-                          <img src={parcel.fieldPhotoUrl} alt={`${parcel.title} Field Capture`} className="w-full h-full object-cover" />
+                        <div className="w-full max-w-[360px] mx-auto aspect-[4/3] rounded-xl overflow-hidden border border-black/10 bg-slate-950">
+                          <img src={parcel.fieldPhotoUrl} alt={`${parcel.title} Field Capture`} className="w-full h-full object-contain" />
                         </div>
                       </div>
                     ) : (
@@ -547,7 +548,8 @@ export function EstateBookReport({
                           unit={unit}
                           title={`${parcel.title || 'Field Parcel'} In Context`}
                           subtitle={`${parcel.role ? parcel.role.toUpperCase() : 'WORKING'} • ${formatArea(parcel.value, unit)}`}
-                          className="max-h-[220px] aspect-[21/9]"
+                          aspectRatio="aspect-[4/3]"
+                          className="w-full max-w-[340px] mx-auto"
                           showLegend={false}
                         />
                       </div>

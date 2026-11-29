@@ -411,17 +411,18 @@ export function getEstateBookPages({
           </div>
 
           {/* Cadastral Map Plate */}
-          <div className="overflow-hidden rounded-xl border-2 border-black">
+          <div className="flex justify-center">
             {holdingMapSnapshots[holding.name] ? (
-              <div className="w-full aspect-[16/9] max-h-[260px] overflow-hidden bg-muted">
-                <img src={holdingMapSnapshots[holding.name]} alt={holding.name} className="w-full h-full object-cover" />
+              <div className="w-full max-w-[360px] aspect-[4/3] overflow-hidden rounded-xl border-2 border-black bg-muted">
+                <img src={holdingMapSnapshots[holding.name]} alt={holding.name} className="w-full h-full object-contain bg-slate-950" />
               </div>
             ) : (
               <CadastralMapPlate 
                 items={holding.items} 
                 holdingName={holding.name} 
-                unit={unit} 
-                className="max-h-[250px] aspect-[16/9]"
+                unit={unit}
+                aspectRatio="aspect-[4/3]"
+                className="w-full max-w-[340px]"
               />
             )}
           </div>
@@ -566,14 +567,15 @@ export function getEstateBookPages({
               </div>
 
               {/* Map plate dedicated to this field group */}
-              <div className="overflow-hidden rounded-xl border-2 border-black">
+              <div className="flex justify-center">
                 <CadastralMapPlate 
                   items={groupParcels}
                   holdingName={holding.name}
                   unit={unit}
                   title={`${groupName} Unified Boundary`}
                   subtitle={`Outer Perimeter + ${groupParcels.length - 1} Internal Parts`}
-                  className="max-h-[220px] aspect-[16/9]"
+                  aspectRatio="aspect-[4/3]"
+                  className="w-full max-w-[300px]"
                 />
               </div>
 
@@ -659,20 +661,23 @@ export function getEstateBookPages({
 
             {/* Context Map Plate */}
             {parcel.fieldPhotoUrl ? (
-              <div className="w-full aspect-[21/9] max-h-[145px] rounded-xl overflow-hidden border border-black/10">
-                <img src={parcel.fieldPhotoUrl} alt={parcel.title} className="w-full h-full object-cover" />
+              <div className="w-full max-w-[260px] mx-auto aspect-[4/3] rounded-xl overflow-hidden border border-black/10 bg-slate-950">
+                <img src={parcel.fieldPhotoUrl} alt={parcel.title} className="w-full h-full object-contain" />
               </div>
             ) : (
-              <CadastralMapPlate 
-                items={holding.items} 
-                highlightParcelId={parcel.id} 
-                holdingName={holding.name} 
-                unit={unit} 
-                title={`${parcel.title || 'Field Parcel'} In Context`}
-                subtitle={`${parcel.role ? parcel.role.toUpperCase() : 'WORKING'} • ${formatArea(parcel.value, unit)}`}
-                className="max-h-[155px] aspect-[21/9]"
-                showLegend={false}
-              />
+              <div className="flex justify-center">
+                <CadastralMapPlate 
+                  items={holding.items} 
+                  highlightParcelId={parcel.id} 
+                  holdingName={holding.name} 
+                  unit={unit} 
+                  title={`${parcel.title || 'Field Parcel'} In Context`}
+                  subtitle={`${parcel.role ? parcel.role.toUpperCase() : 'WORKING'} • ${formatArea(parcel.value, unit)}`}
+                  aspectRatio="aspect-[4/3]"
+                  className="w-full max-w-[260px]"
+                  showLegend={false}
+                />
+              </div>
             )}
 
             <div className="grid grid-cols-2 gap-2">

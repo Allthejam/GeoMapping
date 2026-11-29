@@ -44,6 +44,17 @@ function tileToLatLng(x: number, y: number, zoom: number) {
   return { lat, lng }
 }
 
+function parseAspectRatio(aspectClass: string): number {
+  if (aspectClass.includes("square")) return 1
+  const match = aspectClass.match(/aspect-\[(\d+(?:\.\d+)?)\/(\d+(?:\.\d+)?)\]/)
+  if (match) {
+    const w = parseFloat(match[1])
+    const h = parseFloat(match[2])
+    if (w > 0 && h > 0) return w / h
+  }
+  return 4 / 3
+}
+
 export function CadastralMapPlate({
   items,
   holdingName = "Holding Sector",
@@ -52,10 +63,11 @@ export function CadastralMapPlate({
   title,
   subtitle,
   className,
-  aspectRatio = "aspect-[16/9]",
+  aspectRatio = "aspect-[4/3]",
   showLegend = true,
 }: CadastralMapPlateProps) {
   const [tilesLoaded, setTilesLoaded] = useState(false)
+  const targetAspect = useMemo(() => parseAspectRatio(aspectRatio), [aspectRatio])
 
   // 1. Gather all valid coordinates
   const validPolygons = useMemo(() => {
@@ -72,7 +84,7 @@ export function CadastralMapPlate({
     return validPolygons.flatMap((p) => p.coords)
   }, [validPolygons])
 
-  // 2. Compute Bounding Box & Dimensions
+  // 2. Compute Aspect-Locked True-Scale Bounding Box & Dimensions
   const geoBounds = useMemo(() => {
     if (allCoords.length === 0) return null
 
@@ -102,27 +114,38 @@ export function CadastralMapPlate({
     const midLng = (minLng + maxLng) / 2
     const latCos = Math.max(0.2, Math.cos((midLat * Math.PI) / 180))
 
-    // Real-world distances in degrees scaled by cosine
-    const spanLat = maxLat - minLat
-    const spanLng = (maxLng - minLng) * latCos
+    // Real-world spans in latitude-equivalent degrees (1:1 meters in X and Y)
+    const spanLat = Math.max(maxLat - minLat, 0.0004)
+    const spanLngEquiv = Math.max((maxLng - minLng) * latCos, 0.0004)
 
     // Add 18% padding margin around the boundaries
     const padFactor = 0.18
-    const padLat = Math.max(spanLat * padFactor, 0.0002)
-    const padLng = Math.max((spanLng / latCos) * padFactor, 0.0002)
+    let boxSpanLat = spanLat * (1 + 2 * padFactor)
+    let boxSpanLngEquiv = spanLngEquiv * (1 + 2 * padFactor)
 
-    const boxMinLat = minLat - padLat
-    const boxMaxLat = maxLat + padLat
-    const boxMinLng = minLng - padLng
-    const boxMaxLng = maxLng + padLng
+    // Expand the narrower axis so real-world width/height EXACTLY matches targetAspect
+    // This guarantees 1:1 true geographic proportions and square satellite tiles (zero squashing)
+    const currentAspect = boxSpanLngEquiv / boxSpanLat
+    if (currentAspect < targetAspect) {
+      boxSpanLngEquiv = boxSpanLat * targetAspect
+    } else if (currentAspect > targetAspect) {
+      boxSpanLat = boxSpanLngEquiv / targetAspect
+    }
+
+    const boxSpanLngDeg = boxSpanLngEquiv / latCos
+    const boxMinLat = midLat - boxSpanLat / 2
+    const boxMaxLat = midLat + boxSpanLat / 2
+    const boxMinLng = midLng - boxSpanLngDeg / 2
+    const boxMaxLng = midLng + boxSpanLngDeg / 2
 
     // Approximate width in meters for scale bar
-    const widthMeters = (boxMaxLng - boxMinLng) * latCos * 111320
+    const widthMeters = boxSpanLngEquiv * 111320
 
-    // Determine optimal satellite tile zoom (clamp between 14 and 19)
-    const maxSpanDeg = Math.max(boxMaxLat - boxMinLat, (boxMaxLng - boxMinLng) * latCos)
+    // Determine optimal satellite tile zoom (clamp between 13 and 18)
+    const maxSpanDeg = Math.max(boxSpanLat, boxSpanLngEquiv)
     let zoom = 16
-    if (maxSpanDeg > 0.04) zoom = 14
+    if (maxSpanDeg > 0.08) zoom = 13
+    else if (maxSpanDeg > 0.04) zoom = 14
     else if (maxSpanDeg > 0.015) zoom = 15
     else if (maxSpanDeg > 0.007) zoom = 16
     else if (maxSpanDeg > 0.0025) zoom = 17
@@ -139,20 +162,32 @@ export function CadastralMapPlate({
       widthMeters,
       zoom,
     }
-  }, [allCoords])
+  }, [allCoords, targetAspect])
 
   // 3. Compute Satellite Tiles to cover the bounding box
   const satelliteTiles = useMemo(() => {
     if (!geoBounds) return []
 
-    const { minLat, maxLat, minLng, maxLng, zoom } = geoBounds
-    const topLeft = latLngToTile(maxLat, minLng, zoom)
-    const bottomRight = latLngToTile(minLat, maxLng, zoom)
+    const { minLat, maxLat, minLng, maxLng } = geoBounds
+    let zoom = geoBounds.zoom
 
-    const minTileX = Math.max(0, topLeft.x - 1)
-    const maxTileX = bottomRight.x + 1
-    const minTileY = Math.max(0, topLeft.y - 1)
-    const maxTileY = bottomRight.y + 1
+    let topLeft = latLngToTile(maxLat, minLng, zoom)
+    let bottomRight = latLngToTile(minLat, maxLng, zoom)
+    let minTileX = Math.max(0, topLeft.x)
+    let maxTileX = bottomRight.x
+    let minTileY = Math.max(0, topLeft.y)
+    let maxTileY = bottomRight.y
+
+    // Auto-step down zoom if tile grid is too large so imagery always loads cleanly
+    while ((maxTileX - minTileX + 1) * (maxTileY - minTileY + 1) > 36 && zoom > 11) {
+      zoom -= 1
+      topLeft = latLngToTile(maxLat, minLng, zoom)
+      bottomRight = latLngToTile(minLat, maxLng, zoom)
+      minTileX = Math.max(0, topLeft.x)
+      maxTileX = bottomRight.x
+      minTileY = Math.max(0, topLeft.y)
+      maxTileY = bottomRight.y
+    }
 
     const tiles: Array<{
       url: string
@@ -166,36 +201,33 @@ export function CadastralMapPlate({
     const geoWidth = maxLng - minLng
     const geoHeight = maxLat - minLat
 
-    // Limit to max 16 tiles to avoid DOM bloat
-    if ((maxTileX - minTileX + 1) * (maxTileY - minTileY + 1) <= 20) {
-      for (let tx = minTileX; tx <= maxTileX; tx++) {
-        for (let ty = minTileY; ty <= maxTileY; ty++) {
-          const nw = tileToLatLng(tx, ty, zoom)
-          const se = tileToLatLng(tx + 1, ty + 1, zoom)
+    for (let tx = minTileX; tx <= maxTileX; tx++) {
+      for (let ty = minTileY; ty <= maxTileY; ty++) {
+        const nw = tileToLatLng(tx, ty, zoom)
+        const se = tileToLatLng(tx + 1, ty + 1, zoom)
 
-          const left = ((nw.lng - minLng) / geoWidth) * 100
-          const top = ((maxLat - nw.lat) / geoHeight) * 100
-          const width = ((se.lng - nw.lng) / geoWidth) * 100
-          const height = ((nw.lat - se.lat) / geoHeight) * 100
+        const left = ((nw.lng - minLng) / geoWidth) * 100
+        const top = ((maxLat - nw.lat) / geoHeight) * 100
+        const width = ((se.lng - nw.lng) / geoWidth) * 100
+        const height = ((nw.lat - se.lat) / geoHeight) * 100
 
-          tiles.push({
-            url: `https://server.arcgisonline.com/ArcGIS/rest/services/World_Imagery/MapServer/tile/${zoom}/${ty}/${tx}`,
-            key: `${zoom}-${tx}-${ty}`,
-            leftPercent: left,
-            topPercent: top,
-            widthPercent: width,
-            heightPercent: height,
-          })
-        }
+        tiles.push({
+          url: `https://server.arcgisonline.com/ArcGIS/rest/services/World_Imagery/MapServer/tile/${zoom}/${ty}/${tx}`,
+          key: `${zoom}-${tx}-${ty}`,
+          leftPercent: left,
+          topPercent: top,
+          widthPercent: width,
+          heightPercent: height,
+        })
       }
     }
 
     return tiles
   }, [geoBounds])
 
-  // 4. Project coordinates to SVG coordinate system (800 x 450)
+  // 4. Project coordinates to SVG coordinate system matching targetAspect
   const svgWidth = 800
-  const svgHeight = 450
+  const svgHeight = Math.round(svgWidth / targetAspect)
 
   const projectedPolygons = useMemo(() => {
     if (!geoBounds) return []
@@ -300,7 +332,7 @@ export function CadastralMapPlate({
       <svg
         viewBox={`0 0 ${svgWidth} ${svgHeight}`}
         className="absolute inset-0 w-full h-full z-10 pointer-events-none"
-        preserveAspectRatio="none"
+        preserveAspectRatio="xMidYMid meet"
       >
         <defs>
           {/* Glow filter for highlighted lines */}

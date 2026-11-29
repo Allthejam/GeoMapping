@@ -324,7 +324,7 @@ export default function ArchivedReportDetailPage() {
       : "Archived Dossier"
 
   return (
-    <div className="flex-1 bg-muted/20 overflow-auto flex flex-col">
+    <div className="flex-1 bg-muted/20 overflow-auto flex flex-col print:block print:overflow-visible print:bg-white">
       {/* Top Navigation & Action Toolbar */}
       <header className="p-6 md:px-8 border-b bg-background/90 backdrop-blur-xl sticky top-0 z-[120] print:hidden">
         <div className="flex flex-col md:flex-row md:items-center justify-between gap-4 max-w-7xl mx-auto w-full">
@@ -379,8 +379,12 @@ export default function ArchivedReportDetailPage() {
             <Button 
               className="rounded-xl font-black uppercase tracking-widest text-[10px] h-10 px-5 shadow-lg gap-2 bg-primary text-white" 
               onClick={() => {
-                if (viewFormat !== 'a4') setViewFormat('a4')
-                setTimeout(() => window.print(), 100)
+                if (viewFormat !== 'a4') {
+                  setViewFormat('a4')
+                  setTimeout(() => window.print(), 750)
+                } else {
+                  window.print()
+                }
               }}
             >
               <Printer className="h-4 w-4" /> Print / Save PDF
@@ -404,9 +408,9 @@ export default function ArchivedReportDetailPage() {
       </header>
 
       {/* Main View Area */}
-      <main className="flex-1 p-4 md:p-8 flex flex-col items-center justify-start gap-8 overflow-auto">
+      <main className="flex-1 p-4 md:p-8 flex flex-col items-center justify-start gap-8 overflow-auto print:block print:p-0 print:overflow-visible">
         {viewFormat === 'flipbook' ? (
-          <div className="w-full max-w-6xl animate-in zoom-in-95 duration-500 py-4">
+          <div className="w-full max-w-6xl animate-in zoom-in-95 duration-500 py-4 print:hidden">
             <FlipBookViewer>
               {getEstateBookPages({
                 title: activeReport.reportTitle,
@@ -421,7 +425,7 @@ export default function ArchivedReportDetailPage() {
             </FlipBookViewer>
           </div>
         ) : (
-          <div className="w-full max-w-[210mm] mb-20 space-y-8 animate-in slide-in-from-top-10 duration-700">
+          <div className="w-full max-w-[210mm] mb-20 space-y-8 print:m-0 print:max-w-none print:space-y-0">
             <EstateBookReport 
               title={activeReport.reportTitle} 
               summary={estateSummary} 
