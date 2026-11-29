@@ -7,6 +7,28 @@ import { useEffect, useMemo, useRef } from 'react';
 import { useSidebar } from '@/components/ui/sidebar';
 import { cn } from '@/lib/utils';
 
+// Global Leaflet subpixel seam eradication patch
+// Enforces a 1.5px overlap between adjacent tiles so GPU compositor floating-point rounding
+// never reveals gaps/lines between tiles on screen or in canvas snapshots
+if (typeof window !== 'undefined' && L && L.GridLayer) {
+  if (!(L.GridLayer.prototype as any)._hasNoGapPatch) {
+    (L.GridLayer.prototype as any)._hasNoGapPatch = true;
+    const originalInitTile = (L.GridLayer.prototype as any)._initTile;
+    (L.GridLayer as any).include({
+      _initTile: function (this: any, tile: HTMLElement) {
+        if (originalInitTile) {
+          originalInitTile.call(this, tile);
+        }
+        const tileSize = this.getTileSize();
+        tile.style.width = (tileSize.x + 1.5) + 'px';
+        tile.style.height = (tileSize.y + 1.5) + 'px';
+        tile.style.maxWidth = 'none';
+        tile.style.maxHeight = 'none';
+      }
+    });
+  }
+}
+
 /**
  * Professional Surveyor Stake Icons with Enhanced Visibility & Contrast
  */
@@ -228,8 +250,8 @@ export default function InteractiveMap({
       <MapContainer 
         center={centerPos ? [centerPos.lat, centerPos.lng] : [51.505, -0.09]} 
         zoom={zoom} 
-        zoomSnap={0.25}
-        zoomDelta={0.25}
+        zoomSnap={1}
+        zoomDelta={1}
         className="h-full w-full"
         zoomControl={false}
       >

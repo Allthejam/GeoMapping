@@ -287,8 +287,8 @@ export function CadastralMapPlate({
             style={{
               left: `${tile.leftPercent}%`,
               top: `${tile.topPercent}%`,
-              width: `calc(${tile.widthPercent}% + 0.5px)`,
-              height: `calc(${tile.heightPercent}% + 0.5px)`,
+              width: `calc(${tile.widthPercent}% + 1.5px)`,
+              height: `calc(${tile.heightPercent}% + 1.5px)`,
               imageRendering: "-webkit-optimize-contrast",
             }}
             onLoad={() => setTilesLoaded(true)}

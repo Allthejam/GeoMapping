@@ -34,6 +34,7 @@ import { cn } from "@/lib/utils"
 /**
  * @fileOverview Dedicated Archived Estate Report / 3D Flipbook Viewer.
  * Loads permanent cadastral audits from users/{uid}/siteReports/{id}.
+ * Automatically synthesizes reports for linked fields or demo sessions if not yet persisted.
  */
 export default function ArchivedReportDetailPage() {
   const params = useParams()
@@ -47,6 +48,8 @@ export default function ArchivedReportDetailPage() {
   const [viewFormat, setViewFormat] = useState<'flipbook' | 'a4'>('flipbook')
   const [isDeleting, setIsDeleting] = useState(false)
   const [isTimedOut, setIsTimedOut] = useState(false)
+  const [demoReport, setDemoReport] = useState<any>(null)
+  const [demoMeasurements, setDemoMeasurements] = useState<any[]>([])
 
   // Safety timeout: Never spin infinitely
   useEffect(() => {
@@ -55,6 +58,23 @@ export default function ArchivedReportDetailPage() {
     }, 4500)
     return () => clearTimeout(timer)
   }, [])
+
+  // Sync demo mode
+  useEffect(() => {
+    if (user?.uid === 'demo-user-id') {
+      try {
+        const dReports = JSON.parse(localStorage.getItem("geo_demo_reports") || "[]")
+        const dMeas = JSON.parse(localStorage.getItem("geo_demo_measurements") || "[]")
+        setDemoMeasurements(dMeas)
+        const found = dReports.find((r: any) => r.id === reportId || r.fieldGroup === reportId.replace(/^field_/, ''))
+        if (found) {
+          setDemoReport(found)
+        }
+      } catch (e) {
+        console.error("Error reading demo data", e)
+      }
+    }
+  }, [user?.uid, reportId])
 
   // User Profile
   const userRef = useMemo(() => (db && user && user.uid !== 'demo-user-id' ? doc(db, "users", user.uid) : null), [db, user])
@@ -66,7 +86,7 @@ export default function ArchivedReportDetailPage() {
     return doc(db, "users", user.uid, "siteReports", reportId)
   }, [db, user, reportId])
 
-  const { data: report, loading: reportLoading, error: reportError } = useDoc(reportDocRef)
+  const { data: rawReport, loading: reportLoading, error: reportError } = useDoc(reportDocRef)
 
   // Fetch all user measurements to reconstruct holding parcel layers if available
   const measurementsQuery = useMemo(() => {
@@ -78,17 +98,81 @@ export default function ArchivedReportDetailPage() {
 
   const preferredUnit = (userProfile?.preferredAreaUnits?.[0] || 'acres') as any
 
-  // Filter measurements matching the report's projectNames
+  const activeMeasurementsList = useMemo(() => {
+    return (user?.uid === 'demo-user-id' ? demoMeasurements : allMeasurements) || []
+  }, [user?.uid, demoMeasurements, allMeasurements])
+
+  // Active Report resolution with automatic linked-field recovery
+  const activeReport = useMemo(() => {
+    if (user?.uid === 'demo-user-id' && demoReport) return demoReport
+    if (rawReport) return rawReport
+
+    // Check if reportId corresponds to a fieldGroup in measurements
+    const cleanId = reportId.toLowerCase()
+    const matchingParcels = activeMeasurementsList.filter((m: any) => {
+      if (!m.fieldGroup || typeof m.fieldGroup !== 'string') return false
+      const fieldGroupId = `field_${m.fieldGroup.toLowerCase().replace(/[^a-z0-9]/g, '_')}`
+      return fieldGroupId === cleanId || m.fieldGroup.toLowerCase() === cleanId
+    })
+
+    if (matchingParcels.length > 0) {
+      const fieldGroup = matchingParcels[0].fieldGroup
+      const siteName = matchingParcels[0].siteName || "General Holding"
+      const gross = matchingParcels.filter((i: any) => i.role === 'perimeter' && i.type === 'area').reduce((acc: number, i: any) => acc + (Number(i.value) || 0), 0)
+      const working = matchingParcels.filter((i: any) => i.role === 'working' && i.type === 'area').reduce((acc: number, i: any) => acc + (Number(i.value) || 0), 0)
+      const obstacle = matchingParcels.filter((i: any) => i.role === 'obstacle' && i.type === 'area').reduce((acc: number, i: any) => acc + (Number(i.value) || 0), 0)
+      const net = working > 0 ? Math.max(0, working - obstacle) : Math.max(0, gross - obstacle)
+      const baseline = gross > 0 ? gross : working
+      const efficiency = baseline > 0 ? (net / baseline) * 100 : 0
+
+      return {
+        id: reportId,
+        reportTitle: `${fieldGroup} Cadastral Field Audit`,
+        siteName,
+        fieldGroup,
+        currentUsage: "Unified Agricultural Field Complex",
+        managementIntent: "Precision Boundary & Workable Zone Management",
+        professionalOverview: `Comprehensive multi-component field audit for ${fieldGroup}. Includes outer perimeter cadastre, net workable acreage, and excluded obstacle buffers.`,
+        timestamp: matchingParcels[0]?.updatedAt || matchingParcels[0]?.timestamp || new Date().toISOString(),
+        auditData: {
+          gross,
+          working,
+          obstacle,
+          net,
+          efficiency,
+          siteCount: 1,
+          totalComponents: matchingParcels.length
+        },
+        projectNames: [siteName],
+        holdings: [{
+          name: siteName,
+          gross,
+          working,
+          obstacle,
+          net,
+          efficiency,
+          items: matchingParcels
+        }]
+      }
+    }
+
+    return null
+  }, [rawReport, demoReport, reportId, user?.uid, activeMeasurementsList])
+
+  // Filter measurements matching the report's projectNames or fieldGroup
   const matchingMeasurements = useMemo(() => {
-    if (!allMeasurements || !report?.projectNames) return []
-    const names: string[] = Array.isArray(report.projectNames) ? report.projectNames : [report.siteName]
-    return allMeasurements.filter(m => names.includes(m.siteName || "General"))
-  }, [allMeasurements, report])
+    if (!activeMeasurementsList.length || !activeReport) return []
+    if (activeReport.fieldGroup) {
+      return activeMeasurementsList.filter((m: any) => m.fieldGroup === activeReport.fieldGroup)
+    }
+    const names: string[] = Array.isArray(activeReport.projectNames) ? activeReport.projectNames : [activeReport.siteName]
+    return activeMeasurementsList.filter((m: any) => names.includes(m.siteName || "General"))
+  }, [activeMeasurementsList, activeReport])
 
   // Group matching measurements into projects conforming to EstateBookReportProps
   const projectGroups = useMemo(() => {
     const groups: Record<string, any[]> = {}
-    matchingMeasurements.forEach(m => {
+    matchingMeasurements.forEach((m: any) => {
       const site = m.siteName || "General"
       if (!groups[site]) groups[site] = []
       groups[site].push(m)
@@ -96,9 +180,9 @@ export default function ArchivedReportDetailPage() {
 
     if (Object.keys(groups).length > 0) {
       return Object.entries(groups).map(([name, items]) => {
-        const gross = items.filter(i => i.role === 'perimeter' && i.type === 'area').reduce((acc, i) => acc + i.value, 0)
-        const working = items.filter(i => i.role === 'working' && i.type === 'area').reduce((acc, i) => acc + i.value, 0)
-        const obstacle = items.filter(i => i.role === 'obstacle' && i.type === 'area').reduce((acc, i) => acc + i.value, 0)
+        const gross = items.filter((i: any) => i.role === 'perimeter' && i.type === 'area').reduce((acc: number, i: any) => acc + (Number(i.value) || 0), 0)
+        const working = items.filter((i: any) => i.role === 'working' && i.type === 'area').reduce((acc: number, i: any) => acc + (Number(i.value) || 0), 0)
+        const obstacle = items.filter((i: any) => i.role === 'obstacle' && i.type === 'area').reduce((acc: number, i: any) => acc + (Number(i.value) || 0), 0)
         const net = working > 0 ? Math.max(0, working - obstacle) : Math.max(0, gross - obstacle)
         const baseline = gross > 0 ? gross : working
         const efficiency = baseline > 0 ? (net / baseline) * 100 : 0
@@ -106,28 +190,28 @@ export default function ArchivedReportDetailPage() {
       })
     }
 
-    const holdingName = report?.siteName || "General Estate"
+    const holdingName = activeReport?.siteName || "General Estate"
     return [{
       name: holdingName,
       items: [],
-      gross: report?.auditData?.gross || 0,
-      working: report?.auditData?.working || 0,
-      obstacle: report?.auditData?.obstacle || 0,
-      net: report?.auditData?.net || 0,
-      efficiency: report?.auditData?.efficiency || 0
+      gross: activeReport?.auditData?.gross || 0,
+      working: activeReport?.auditData?.working || 0,
+      obstacle: activeReport?.auditData?.obstacle || 0,
+      net: activeReport?.auditData?.net || 0,
+      efficiency: activeReport?.auditData?.efficiency || 0
     }]
-  }, [matchingMeasurements, report])
+  }, [matchingMeasurements, activeReport])
 
   // Synthesize Summary object for the Flipbook / A4 book
   const estateSummary = useMemo(() => {
     // Prefer self-contained holdings archived with the report, or fall back to reconstructed projectGroups
-    const finalItems = (report?.holdings && Array.isArray(report.holdings) && report.holdings.length > 0)
-      ? report.holdings
+    const finalItems = (activeReport?.holdings && Array.isArray(activeReport.holdings) && activeReport.holdings.length > 0)
+      ? activeReport.holdings
       : projectGroups
 
     const totalComps = finalItems.reduce((acc: number, h: any) => acc + (h.items?.length || 0), 0)
 
-    if (!report?.auditData) {
+    if (!activeReport?.auditData) {
       return {
         gross: 0,
         net: 0,
@@ -140,25 +224,33 @@ export default function ArchivedReportDetailPage() {
       }
     }
     return {
-      gross: report.auditData.gross || 0,
-      net: report.auditData.net || 0,
-      working: report.auditData.working || 0,
-      obstacle: report.auditData.obstacle || 0,
-      efficiency: report.auditData.efficiency || 0,
-      count: report.auditData.siteCount || finalItems.length || 1,
-      totalComponents: report.auditData.totalComponents || totalComps || matchingMeasurements.length || 1,
+      gross: activeReport.auditData.gross || 0,
+      net: activeReport.auditData.net || 0,
+      working: activeReport.auditData.working || 0,
+      obstacle: activeReport.auditData.obstacle || 0,
+      efficiency: activeReport.auditData.efficiency || 0,
+      count: activeReport.auditData.siteCount || finalItems.length || 1,
+      totalComponents: activeReport.auditData.totalComponents || totalComps || matchingMeasurements.length || 1,
       items: finalItems
     }
-  }, [report, matchingMeasurements, projectGroups])
+  }, [activeReport, matchingMeasurements, projectGroups])
 
   const handleDeleteReport = async () => {
-    if (!db || !user || !reportId) return
+    if (!reportId) return
     if (!confirm("Permanently delete this archived report from your vault?")) return
     setIsDeleting(true)
     try {
-      await deleteDoc(doc(db, "users", user.uid, "siteReports", reportId))
-      toast({ title: "Archive Removed", description: "Record deleted from your vault." })
-      router.push("/reports")
+      if (user?.uid === 'demo-user-id') {
+        const local = JSON.parse(localStorage.getItem("geo_demo_reports") || "[]")
+        const updated = local.filter((r: any) => r.id !== reportId)
+        localStorage.setItem("geo_demo_reports", JSON.stringify(updated))
+        toast({ title: "Archive Removed", description: "Record deleted from your vault." })
+        router.push("/reports")
+      } else if (db && user) {
+        await deleteDoc(doc(db, "users", user.uid, "siteReports", reportId))
+        toast({ title: "Archive Removed", description: "Record deleted from your vault." })
+        router.push("/reports")
+      }
     } catch (e) {
       toast({ variant: "destructive", title: "Deletion Failed", description: "Could not remove record." })
       setIsDeleting(false)
@@ -178,7 +270,7 @@ export default function ArchivedReportDetailPage() {
   }
 
   // Handle Document Loading with Timeout Guard
-  const isActuallyLoading = reportLoading && !isTimedOut && !reportError
+  const isActuallyLoading = reportLoading && !isTimedOut && !reportError && !activeReport && user?.uid !== 'demo-user-id'
 
   if (isActuallyLoading) {
     return (
@@ -192,7 +284,7 @@ export default function ArchivedReportDetailPage() {
   }
 
   // Report Not Found State
-  if (!report) {
+  if (!activeReport) {
     return (
       <div className="flex-1 bg-background flex flex-col items-center justify-center p-8 text-center min-h-[70vh] space-y-6">
         <div className="h-24 w-24 bg-muted/30 rounded-3xl border-2 border-dashed flex items-center justify-center text-muted-foreground">
@@ -216,10 +308,10 @@ export default function ArchivedReportDetailPage() {
     )
   }
 
-  const reportDate = report.timestamp?.toDate?.() 
-    ? format(report.timestamp.toDate(), 'PPP') 
-    : report.timestamp 
-      ? format(new Date(report.timestamp), 'PPP') 
+  const reportDate = activeReport.timestamp?.toDate?.() 
+    ? format(activeReport.timestamp.toDate(), 'PPP') 
+    : activeReport.timestamp 
+      ? format(new Date(activeReport.timestamp), 'PPP') 
       : "Archived Dossier"
 
   return (
@@ -249,7 +341,7 @@ export default function ArchivedReportDetailPage() {
                 </span>
               </div>
               <h1 className="text-lg md:text-xl font-black font-headline uppercase truncate tracking-tight text-foreground">
-                {report.reportTitle || "Estate Portfolio Audit"}
+                {activeReport.reportTitle || "Estate Portfolio Audit"}
               </h1>
             </div>
           </div>
@@ -308,12 +400,12 @@ export default function ArchivedReportDetailPage() {
           <div className="w-full max-w-6xl animate-in zoom-in-95 duration-500 py-4">
             <FlipBookViewer>
               {getEstateBookPages({
-                title: report.reportTitle,
+                title: activeReport.reportTitle,
                 summary: estateSummary,
-                overview: report.professionalOverview,
+                overview: activeReport.professionalOverview,
                 unit: preferredUnit,
-                usage: report.currentUsage,
-                intent: report.managementIntent,
+                usage: activeReport.currentUsage,
+                intent: activeReport.managementIntent,
                 userName: user?.displayName || "Authorized Agent",
                 userEmail: user?.email || "",
               })}
@@ -322,12 +414,12 @@ export default function ArchivedReportDetailPage() {
         ) : (
           <div className="w-full max-w-[210mm] mb-20 space-y-8 animate-in slide-in-from-top-10 duration-700">
             <EstateBookReport 
-              title={report.reportTitle} 
+              title={activeReport.reportTitle} 
               summary={estateSummary} 
-              overview={report.professionalOverview} 
+              overview={activeReport.professionalOverview} 
               unit={preferredUnit} 
-              usage={report.currentUsage}
-              intent={report.managementIntent}
+              usage={activeReport.currentUsage}
+              intent={activeReport.managementIntent}
               userName={user?.displayName || "Authorized Agent"}
               userEmail={user?.email || ""}
             />

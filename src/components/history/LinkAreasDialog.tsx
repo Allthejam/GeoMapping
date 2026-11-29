@@ -41,7 +41,7 @@ import {
 } from "@/components/ui/select"
 import { formatArea } from "@/lib/measure-utils"
 import { toast } from "@/hooks/use-toast"
-import { doc, updateDoc } from "firebase/firestore"
+import { doc, updateDoc, setDoc, serverTimestamp } from "firebase/firestore"
 import { cn } from "@/lib/utils"
 
 export interface LinkAreasDialogProps {
@@ -237,6 +237,57 @@ export function LinkAreasDialog({
         }
       })
 
+      const reportId = `field_${finalGroupName.toLowerCase().replace(/[^a-z0-9]/g, '_')}`
+      const primaryHolding = activeItems[0]?.siteName || "General Holding"
+      
+      const holdingItems = activeItems.map((item) => {
+        const cfg = itemConfigs[item.id] || { title: item.title, role: item.role || "working" }
+        const boundaryColor = cfg.role === "perimeter" ? "#000000" : cfg.role === "obstacle" ? "#dc2626" : "#16a34a"
+        return {
+          id: item.id || "",
+          title: cfg.title.trim() || item.title || "",
+          siteName: item.siteName || primaryHolding,
+          fieldGroup: finalGroupName,
+          role: cfg.role,
+          classification: item.classification || "Arable",
+          value: Number(item.value) || 0,
+          type: item.type || "area",
+          boundaryColor,
+          coords: item.coords || [],
+          description: item.description || ""
+        }
+      })
+
+      const reportData = {
+        id: reportId,
+        reportTitle: `${finalGroupName} Cadastral Field Audit`,
+        siteName: primaryHolding,
+        fieldGroup: finalGroupName,
+        currentUsage: "Unified Agricultural Field Complex",
+        managementIntent: "Precision Boundary & Workable Zone Management",
+        professionalOverview: `Comprehensive multi-component field audit for ${finalGroupName}. Includes outer perimeter cadastre, net workable acreage, and excluded obstacle buffers.`,
+        timestamp: new Date().toISOString(),
+        auditData: {
+          gross: fieldSummary.gross,
+          working: fieldSummary.working,
+          obstacle: fieldSummary.obstacle,
+          net: fieldSummary.net,
+          efficiency: fieldSummary.efficiency,
+          siteCount: 1,
+          totalComponents: activeItems.length,
+        },
+        projectNames: [primaryHolding],
+        holdings: [{
+          name: primaryHolding,
+          gross: fieldSummary.gross,
+          working: fieldSummary.working,
+          obstacle: fieldSummary.obstacle,
+          net: fieldSummary.net,
+          efficiency: fieldSummary.efficiency,
+          items: holdingItems
+        }]
+      }
+
       if (user?.uid === "demo-user-id") {
         const local = JSON.parse(localStorage.getItem("geo_demo_measurements") || "[]")
         const updated = local.map((m: any) => {
@@ -244,15 +295,31 @@ export function LinkAreasDialog({
           return u ? { ...m, ...u.payload } : m
         })
         localStorage.setItem("geo_demo_measurements", JSON.stringify(updated))
+
+        // Save into demo reports vault
+        const localReports = JSON.parse(localStorage.getItem("geo_demo_reports") || "[]")
+        const existingIdx = localReports.findIndex((r: any) => r.id === reportId || r.fieldGroup === finalGroupName)
+        if (existingIdx >= 0) {
+          localReports[existingIdx] = { ...localReports[existingIdx], ...reportData }
+        } else {
+          localReports.unshift(reportData)
+        }
+        localStorage.setItem("geo_demo_reports", JSON.stringify(localReports))
       } else if (db && user) {
         await Promise.all(
           updates.map((u) => updateDoc(doc(db, "users", user.uid, "measurements", u.id), u.payload))
         )
+
+        // Archive into Firestore siteReports collection
+        await setDoc(doc(db, "users", user.uid, "siteReports", reportId), {
+          ...reportData,
+          timestamp: serverTimestamp(),
+        }, { merge: true })
       }
 
       toast({
-        title: "Areas Successfully Linked!",
-        description: `Connected ${activeItems.length} parcels under "${finalGroupName}".`,
+        title: "Areas Linked & Archived to Vault!",
+        description: `Connected ${activeItems.length} parcels under "${finalGroupName}". Report created in Reports Vault.`,
       })
       onSuccess?.()
       onOpenChange(false)

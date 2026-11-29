@@ -57,7 +57,7 @@ import { collection, addDoc, serverTimestamp, doc, getDoc } from "firebase/fires
 import { ref as storageRef, uploadString, getDownloadURL } from "firebase/storage"
 import { cn } from "@/lib/utils"
 import { toast } from "@/hooks/use-toast"
-import { toPng } from "html-to-image"
+import { captureCleanMapSnapshot } from "@/lib/map-snapshot"
 import { useSidebar } from "@/components/ui/sidebar"
 import { Slider } from "@/components/ui/slider"
 import { Accordion, AccordionContent, AccordionItem, AccordionTrigger } from "@/components/ui/accordion"
@@ -332,16 +332,9 @@ export default function MeasurePage() {
   const takeSnapshot = async () => {
     if (!mapContainerRef.current) return;
     try {
-      const dataUrl = await toPng(mapContainerRef.current, { 
+      const dataUrl = await captureCleanMapSnapshot(mapContainerRef.current, { 
         quality: 0.95, 
         pixelRatio: 2,
-        fontEmbedCSS: '', 
-        filter: (node: HTMLElement) => {
-          if (node.tagName === 'SCRIPT') return false;
-          if (node.classList?.contains('leaflet-control-zoom')) return false;
-          if (node.classList?.contains('leaflet-control-attribution')) return false;
-          return true;
-        }
       });
       const link = document.createElement('a');
       link.download = `GeoMapping_Snapshot_${Date.now()}.png`;
@@ -365,7 +358,7 @@ export default function MeasurePage() {
     let mapUrl = "";
     if (mapContainerRef.current) {
       try {
-        const dataUrl = await toPng(mapContainerRef.current, { quality: 0.8, pixelRatio: 1, fontEmbedCSS: '' });
+        const dataUrl = await captureCleanMapSnapshot(mapContainerRef.current, { quality: 0.85, pixelRatio: 1.5 });
         if (storage) {
           const sRef = storageRef(storage, `users/${user.uid}/measurements/${Date.now()}.png`);
           await uploadString(sRef, dataUrl, 'data_url');

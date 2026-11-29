@@ -215,7 +215,18 @@ export default function EstateAuditPage() {
         }))
       };
       
-      await addDoc(collection(db, "users", user.uid, "siteReports"), reportData);
+      if (user.uid === 'demo-user-id') {
+        const local = JSON.parse(localStorage.getItem("geo_demo_reports") || "[]");
+        const newReport = {
+          id: `audit_${Date.now()}`,
+          ...reportData,
+          timestamp: new Date().toISOString()
+        };
+        local.unshift(newReport);
+        localStorage.setItem("geo_demo_reports", JSON.stringify(local));
+      } else {
+        await addDoc(collection(db, "users", user.uid, "siteReports"), reportData);
+      }
       toast({ title: "Audit Archived", description: "This portfolio report has been saved to your vault." });
       router.push("/reports");
     } catch (e) {

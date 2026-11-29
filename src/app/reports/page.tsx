@@ -1,4 +1,3 @@
-
 "use client"
 
 import { useMemo, useState, useEffect } from "react"
@@ -15,10 +14,12 @@ import {
   Calendar,
   ChevronRight,
   Calculator,
-  Layout
+  Layout,
+  Link as LinkIcon,
+  Sparkles
 } from "lucide-react"
 import { useUser, useFirestore, useCollection, useDoc } from "@/firebase"
-import { collection, query, orderBy, deleteDoc, doc } from "firebase/firestore"
+import { collection, query, orderBy, deleteDoc, doc, setDoc, serverTimestamp } from "firebase/firestore"
 import { Card, CardContent } from "@/components/ui/card"
 import { Input } from "@/components/ui/input"
 import { Button } from "@/components/ui/button"
@@ -42,10 +43,22 @@ import { format } from "date-fns"
 import { toast } from "@/hooks/use-toast"
 import Link from "next/link"
 import { formatArea } from "@/lib/measure-utils"
+import { cn } from "@/lib/utils"
+
+function formatDateSafe(ts: any) {
+  if (!ts) return "N/A"
+  try {
+    const d = new Date(ts.toDate ? ts.toDate() : ts)
+    return isNaN(d.getTime()) ? "N/A" : format(d, 'MMM d, yyyy')
+  } catch {
+    return "N/A"
+  }
+}
 
 /**
  * @fileOverview Reports Vault - Professional Tabular Ledger.
  * Restored to a table format for superior management of large-scale estate audits.
+ * Supports archived siteReports, demo mode storage, and dynamically synthesized linked field audits.
  */
 export default function ReportsVaultPage() {
   const { user, loading: authLoading } = useUser()
@@ -54,9 +67,11 @@ export default function ReportsVaultPage() {
   
   const [searchQuery, setSearchQuery] = useState("")
   const [isTimedOut, setIsTimedOut] = useState(false)
+  const [demoReports, setDemoReports] = useState<any[]>([])
+  const [demoMeasurements, setDemoMeasurements] = useState<any[]>([])
 
-  const userRef = useMemo(() => (db && user?.uid && user.uid !== 'demo-user-id' ? doc(db, "users", user.uid) : null), [db, user?.uid]);
-  const { data: userProfile } = useDoc(userRef);
+  const userRef = useMemo(() => (db && user?.uid && user.uid !== 'demo-user-id' ? doc(db, "users", user.uid) : null), [db, user?.uid])
+  const { data: userProfile } = useDoc(userRef)
 
   useEffect(() => {
     if (!authLoading && !user) {
@@ -71,40 +86,175 @@ export default function ReportsVaultPage() {
     return () => clearTimeout(timer)
   }, [])
 
+  // Sync demo mode records
+  useEffect(() => {
+    if (user?.uid === 'demo-user-id') {
+      try {
+        const dReports = JSON.parse(localStorage.getItem("geo_demo_reports") || "[]")
+        const dMeas = JSON.parse(localStorage.getItem("geo_demo_measurements") || "[]")
+        setDemoReports(dReports)
+        setDemoMeasurements(dMeas)
+      } catch (e) {
+        console.error("Error reading demo data", e)
+      }
+    }
+  }, [user?.uid])
+
   const reportsQuery = useMemo(() => {
     if (!db || !user?.uid || user.uid === 'demo-user-id') return null
-    // Explicit sub-collection query
     return query(
       collection(db, "users", user.uid, "siteReports"),
       orderBy("timestamp", "desc")
     )
   }, [db, user?.uid])
 
-  const { data: reports, loading: reportsLoading, error: reportsError } = useCollection(reportsQuery)
-  const isActuallyLoading = reportsLoading && !isTimedOut && !reportsError
+  const measurementsQuery = useMemo(() => {
+    if (!db || !user?.uid || user.uid === 'demo-user-id') return null
+    return query(
+      collection(db, "users", user.uid, "measurements"),
+      orderBy("timestamp", "desc")
+    )
+  }, [db, user?.uid])
+
+  const { data: rawReports, loading: reportsLoading, error: reportsError } = useCollection(reportsQuery)
+  const { data: rawMeasurements, loading: measLoading } = useCollection(measurementsQuery)
+
+  const activeReportsList = useMemo(() => {
+    return (user?.uid === 'demo-user-id' ? demoReports : rawReports) || []
+  }, [user?.uid, demoReports, rawReports])
+
+  const activeMeasurementsList = useMemo(() => {
+    return (user?.uid === 'demo-user-id' ? demoMeasurements : rawMeasurements) || []
+  }, [user?.uid, demoMeasurements, rawMeasurements])
+
+  // Combine archived siteReports with any active linked field groups from measurements
+  const synthesizedReports = useMemo(() => {
+    const existingReports = [...activeReportsList]
+    const existingFieldGroups = new Set<string>()
+
+    existingReports.forEach(r => {
+      if (r.fieldGroup) existingFieldGroups.add(r.fieldGroup.trim().toLowerCase())
+      if (r.reportTitle) {
+        const match = r.reportTitle.match(/^(.*?)\s+Cadastral Field Audit/i)
+        if (match && match[1]) existingFieldGroups.add(match[1].trim().toLowerCase())
+      }
+    })
+
+    // Group measurements by fieldGroup
+    const groups: Record<string, any[]> = {}
+    activeMeasurementsList.forEach(m => {
+      if (m.fieldGroup && typeof m.fieldGroup === 'string' && m.fieldGroup.trim()) {
+        const gName = m.fieldGroup.trim()
+        if (!groups[gName]) groups[gName] = []
+        groups[gName].push(m)
+      }
+    })
+
+    const synthesized: any[] = []
+
+    Object.entries(groups).forEach(([groupName, items]) => {
+      const cleanGroup = groupName.toLowerCase()
+      // If not already covered by an existing siteReport:
+      if (!existingFieldGroups.has(cleanGroup)) {
+        const reportId = `field_${cleanGroup.replace(/[^a-z0-9]/g, '_')}`
+        const primaryHolding = items[0]?.siteName || "General Holding"
+
+        let gross = 0
+        let working = 0
+        let obstacle = 0
+
+        items.forEach(item => {
+          const role = item.role || 'working'
+          const val = Number(item.value) || 0
+          if (role === 'perimeter') gross += val
+          else if (role === 'working') working += val
+          else if (role === 'obstacle') obstacle += val
+        })
+
+        const net = working > 0 ? Math.max(0, working - obstacle) : Math.max(0, gross - obstacle)
+        const baseline = gross > 0 ? gross : working
+        const efficiency = baseline > 0 ? (net / baseline) * 100 : 0
+
+        synthesized.push({
+          id: reportId,
+          reportTitle: `${groupName} Cadastral Field Audit`,
+          siteName: primaryHolding,
+          fieldGroup: groupName,
+          currentUsage: "Unified Agricultural Field Complex",
+          managementIntent: "Precision Boundary & Workable Zone Management",
+          professionalOverview: `Comprehensive multi-component field audit for ${groupName}. Includes outer perimeter cadastre, net workable acreage, and excluded obstacle buffers.`,
+          timestamp: items[0]?.updatedAt || items[0]?.timestamp || new Date().toISOString(),
+          auditData: {
+            gross,
+            working,
+            obstacle,
+            net,
+            efficiency,
+            siteCount: 1,
+            totalComponents: items.length
+          },
+          projectNames: [primaryHolding],
+          holdings: [{
+            name: primaryHolding,
+            gross,
+            working,
+            obstacle,
+            net,
+            efficiency,
+            items: items.map(item => ({
+              id: item.id || "",
+              title: item.title || "",
+              siteName: item.siteName || primaryHolding,
+              fieldGroup: groupName,
+              role: item.role || "working",
+              classification: item.classification || "Arable",
+              value: Number(item.value) || 0,
+              type: item.type || "area",
+              boundaryColor: item.boundaryColor || (item.role === 'perimeter' ? '#000000' : item.role === 'obstacle' ? '#dc2626' : '#16a34a'),
+              coords: item.coords || [],
+              description: item.description || ""
+            }))
+          }],
+          isLinkedField: true
+        })
+      }
+    })
+
+    return [...existingReports, ...synthesized]
+  }, [activeReportsList, activeMeasurementsList])
+
+  const isActuallyLoading = (reportsLoading || measLoading) && !isTimedOut && !reportsError && user?.uid !== 'demo-user-id'
 
   const filteredReports = useMemo(() => {
-    if (!reports) return []
-    if (!searchQuery) return reports
+    if (!synthesizedReports || synthesizedReports.length === 0) return []
+    if (!searchQuery) return synthesizedReports
     const q = searchQuery.toLowerCase()
-    return reports.filter(r => 
+    return synthesizedReports.filter(r => 
       r.reportTitle?.toLowerCase().includes(q) ||
-      r.siteName?.toLowerCase().includes(q)
+      r.siteName?.toLowerCase().includes(q) ||
+      r.fieldGroup?.toLowerCase().includes(q)
     )
-  }, [reports, searchQuery])
+  }, [synthesizedReports, searchQuery])
 
   const handleDeleteReport = async (id: string) => {
-    if (!db || !user) return
     if (!confirm("Permanently delete this archived report from your vault?")) return
     try {
-      await deleteDoc(doc(db, "users", user.uid, "siteReports", id))
-      toast({ title: "Archive Removed", description: "Record deleted from secure storage." })
+      if (user?.uid === 'demo-user-id') {
+        const local = JSON.parse(localStorage.getItem("geo_demo_reports") || "[]")
+        const updated = local.filter((r: any) => r.id !== id)
+        localStorage.setItem("geo_demo_reports", JSON.stringify(updated))
+        setDemoReports(updated)
+        toast({ title: "Archive Removed", description: "Record deleted from demo vault." })
+      } else if (db && user) {
+        await deleteDoc(doc(db, "users", user.uid, "siteReports", id))
+        toast({ title: "Archive Removed", description: "Record deleted from secure storage." })
+      }
     } catch (e) {
       toast({ variant: "destructive", title: "Action Failed", description: "Security rule conflict or connection error." })
     }
   }
 
-  const preferredUnit = (userProfile?.preferredAreaUnits?.[0] || 'acres') as any;
+  const preferredUnit = (userProfile?.preferredAreaUnits?.[0] || 'acres') as any
 
   if (authLoading) {
     return (
@@ -177,11 +327,25 @@ export default function ReportsVaultPage() {
                   >
                     <TableCell className="px-8 py-6">
                       <div className="flex items-center gap-4">
-                        <div className="h-10 w-10 bg-primary/10 rounded-xl flex items-center justify-center text-primary shrink-0">
-                          <FileText className="h-5 w-5" />
+                        <div className={cn(
+                          "h-10 w-10 rounded-xl flex items-center justify-center shrink-0",
+                          report.fieldGroup || report.isLinkedField ? "bg-emerald-500/10 text-emerald-600 dark:text-emerald-400" : "bg-primary/10 text-primary"
+                        )}>
+                          {report.fieldGroup || report.isLinkedField ? (
+                            <LinkIcon className="h-5 w-5" />
+                          ) : (
+                            <FileText className="h-5 w-5" />
+                          )}
                         </div>
                         <div className="min-w-0">
-                          <p className="font-black text-sm truncate uppercase group-hover:text-primary transition-colors">{report.reportTitle}</p>
+                          <div className="flex items-center gap-2">
+                            <p className="font-black text-sm truncate uppercase group-hover:text-primary transition-colors">{report.reportTitle}</p>
+                            {(report.fieldGroup || report.isLinkedField) && (
+                              <Badge className="bg-emerald-600/15 text-emerald-700 dark:text-emerald-300 border-emerald-600/30 text-[8px] font-black uppercase px-2 py-0">
+                                Linked Field
+                              </Badge>
+                            )}
+                          </div>
                           <p className="text-[10px] text-muted-foreground font-bold truncate">Ref: {report.id.slice(0, 8)}</p>
                         </div>
                       </div>
@@ -210,7 +374,7 @@ export default function ReportsVaultPage() {
                       <div className="flex items-center gap-2 text-muted-foreground">
                         <Calendar className="h-3.5 w-3.5" />
                         <p className="text-[10px] font-bold">
-                          {report.timestamp ? format(new Date(report.timestamp.toDate?.() || report.timestamp), 'MMM d, yyyy') : 'N/A'}
+                          {formatDateSafe(report.timestamp)}
                         </p>
                       </div>
                     </TableCell>
@@ -244,7 +408,7 @@ export default function ReportsVaultPage() {
             </div>
             <div className="space-y-2">
               <h2 className="text-2xl font-black uppercase tracking-tight text-muted-foreground">Audit Vault Empty</h2>
-              <p className="text-sm text-muted-foreground font-medium max-w-sm mx-auto">No archived technical reports found. Aggregate your field data in the <strong>Estate Audit</strong> module to create permanent records.</p>
+              <p className="text-sm text-muted-foreground font-medium max-w-sm mx-auto">No archived technical reports found. Aggregate your field data in the <strong>Estate Audit</strong> module or <strong>Link Areas</strong> in Survey History to create permanent records.</p>
             </div>
             <Button className="h-14 px-8 rounded-2xl font-black uppercase text-[10px] shadow-xl shadow-primary/20" onClick={() => router.push('/audit')}>
                Initialize First Audit <ChevronRight className="ml-2 h-4 w-4" />

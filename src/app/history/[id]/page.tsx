@@ -51,7 +51,7 @@ import {
   CloudUpload
 } from "lucide-react"
 import { useUser, useFirestore, useDoc, useCollection, useStorage } from "@/firebase"
-import { doc, updateDoc, deleteDoc, collection, query, where, getDoc, setDoc, addDoc, limit, getDocs } from "firebase/firestore"
+import { doc, updateDoc, deleteDoc, collection, query, where, getDoc, setDoc, addDoc, limit, getDocs, serverTimestamp } from "firebase/firestore"
 import { ref as storageRef, uploadString, getDownloadURL } from "firebase/storage"
 import { Button } from "@/components/ui/button"
 import { Card, CardContent, CardHeader, CardTitle, CardDescription } from "@/components/ui/card"
@@ -68,7 +68,7 @@ import { toast } from "@/hooks/use-toast"
 import { Footer } from "@/components/layout/Footer"
 import { cn } from "@/lib/utils"
 import { generateSiteOverview } from "@/ai/flows/generate-site-overview-flow"
-import { toPng } from "html-to-image"
+import { captureCleanMapSnapshot } from "@/lib/map-snapshot"
 import { LinkAreasDialog } from "@/components/history/LinkAreasDialog"
 
 const InteractiveMap = dynamic(() => import('@/components/measure/InteractiveMap'), { 
@@ -309,6 +309,54 @@ export default function MeasurementDetailPage() {
             }
             return m;
           });
+
+          // Save into demo reports vault
+          const allLinkedIds = [activeRecordId, ...otherIds];
+          const reportId = `field_${finalFieldGroup.toLowerCase().replace(/[^a-z0-9]/g, '_')}`;
+          const primarySite = editSiteName.trim() || item?.siteName || "General Holding";
+          let gross = 0, working = 0, obstacle = 0;
+          const reportItems = allLinkedIds.map(lid => {
+            const m = updated.find((x: any) => x.id === lid) || {};
+            const r = m.role || (lid === activeRecordId ? editRole : 'working');
+            const val = Number(m.value) || 0;
+            if (r === 'perimeter') gross += val;
+            else if (r === 'working') working += val;
+            else if (r === 'obstacle') obstacle += val;
+            return {
+              id: lid,
+              title: m.title || "Parcel",
+              siteName: primarySite,
+              fieldGroup: finalFieldGroup,
+              role: r,
+              classification: m.classification || "Arable",
+              value: val,
+              type: m.type || "area",
+              boundaryColor: m.boundaryColor || '#16a34a',
+              coords: m.coords || [],
+              description: m.description || ""
+            };
+          });
+          const net = working > 0 ? Math.max(0, working - obstacle) : Math.max(0, gross - obstacle);
+          const baseline = gross > 0 ? gross : working;
+          const efficiency = baseline > 0 ? (net / baseline) * 100 : 0;
+          const reportData = {
+            id: reportId,
+            reportTitle: `${finalFieldGroup} Cadastral Field Audit`,
+            siteName: primarySite,
+            fieldGroup: finalFieldGroup,
+            currentUsage: currentUsage || "Unified Agricultural Field Complex",
+            managementIntent: managementIntent || "Precision Boundary & Workable Zone Management",
+            professionalOverview: professionalOverview || `Comprehensive multi-component field audit for ${finalFieldGroup}.`,
+            timestamp: new Date().toISOString(),
+            auditData: { gross, working, obstacle, net, efficiency, siteCount: 1, totalComponents: allLinkedIds.length },
+            projectNames: [primarySite],
+            holdings: [{ name: primarySite, gross, working, obstacle, net, efficiency, items: reportItems }]
+          };
+          const localReports = JSON.parse(localStorage.getItem("geo_demo_reports") || "[]");
+          const existingIdx = localReports.findIndex((r: any) => r.id === reportId || r.fieldGroup === finalFieldGroup);
+          if (existingIdx >= 0) localReports[existingIdx] = { ...localReports[existingIdx], ...reportData };
+          else localReports.unshift(reportData);
+          localStorage.setItem("geo_demo_reports", JSON.stringify(localReports));
         }
         localStorage.setItem("geo_demo_measurements", JSON.stringify(updated));
       } else {
@@ -333,6 +381,71 @@ export default function MeasurementDetailPage() {
               })
             );
           }
+
+          // Archive into Firestore siteReports collection
+          const allLinkedIds = [activeRecordId, ...otherIds];
+          const reportId = `field_${finalFieldGroup.toLowerCase().replace(/[^a-z0-9]/g, '_')}`;
+          const primarySite = editSiteName.trim() || item?.siteName || "General Holding";
+          let gross = 0, working = 0, obstacle = 0;
+          const reportItems = allLinkedIds.map(lid => {
+            if (lid === activeRecordId) {
+              const r = editRole || 'perimeter';
+              if (r === 'perimeter') gross += finalValue;
+              else if (r === 'working') working += finalValue;
+              else if (r === 'obstacle') obstacle += finalValue;
+              return {
+                id: activeRecordId,
+                title: editTitle.trim() || item?.title || "Parcel",
+                siteName: primarySite,
+                fieldGroup: finalFieldGroup,
+                role: r,
+                classification: editClassification || item?.classification || "Arable",
+                value: finalValue,
+                type: item?.type || "area",
+                boundaryColor: editColor || (r === 'perimeter' ? '#000000' : r === 'obstacle' ? '#dc2626' : '#16a34a'),
+                coords: editCoords.length > 0 ? editCoords : (item?.coords || []),
+                description: editDescription || item?.description || ""
+              };
+            } else {
+              const otherLayer = projectLayers?.find(l => l.id === lid);
+              const r = otherLayer?.role || (editRole === 'perimeter' ? 'working' : 'perimeter');
+              const val = Number(otherLayer?.value) || 0;
+              if (r === 'perimeter') gross += val;
+              else if (r === 'working') working += val;
+              else if (r === 'obstacle') obstacle += val;
+              return {
+                id: lid,
+                title: otherLayer?.title || "Parcel",
+                siteName: primarySite,
+                fieldGroup: finalFieldGroup,
+                role: r,
+                classification: otherLayer?.classification || "Arable",
+                value: val,
+                type: otherLayer?.type || "area",
+                boundaryColor: otherLayer?.boundaryColor || (r === 'perimeter' ? '#000000' : r === 'obstacle' ? '#dc2626' : '#16a34a'),
+                coords: otherLayer?.coords || [],
+                description: otherLayer?.description || ""
+              };
+            }
+          });
+          const net = working > 0 ? Math.max(0, working - obstacle) : Math.max(0, gross - obstacle);
+          const baseline = gross > 0 ? gross : working;
+          const efficiency = baseline > 0 ? (net / baseline) * 100 : 0;
+          const reportData = {
+            id: reportId,
+            reportTitle: `${finalFieldGroup} Cadastral Field Audit`,
+            siteName: primarySite,
+            fieldGroup: finalFieldGroup,
+            currentUsage: currentUsage || "Unified Agricultural Field Complex",
+            managementIntent: managementIntent || "Precision Boundary & Workable Zone Management",
+            professionalOverview: professionalOverview || `Comprehensive multi-component field audit for ${finalFieldGroup}.`,
+            timestamp: serverTimestamp(),
+            auditData: { gross, working, obstacle, net, efficiency, siteCount: 1, totalComponents: allLinkedIds.length },
+            projectNames: [primarySite],
+            holdings: [{ name: primarySite, gross, working, obstacle, net, efficiency, items: reportItems }]
+          };
+
+          await setDoc(doc(db, "users", user.uid, "siteReports", reportId), reportData, { merge: true });
         }
       }
 
@@ -516,7 +629,7 @@ export default function MeasurementDetailPage() {
                   setMapZoom(lockedViewport.zoom);
                   await new Promise(resolve => setTimeout(resolve, 800));
                 }
-                const dataUrl = await toPng(mapContainerRef.current, { quality: 1, pixelRatio: 2, fontEmbedCSS: '' });
+                const dataUrl = await captureCleanMapSnapshot(mapContainerRef.current, { quality: 1, pixelRatio: 2 });
                 setReportImage(dataUrl);
                 setShowReportPreview(true);
                 setIsCapturingReport(false);
