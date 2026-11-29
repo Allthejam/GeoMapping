@@ -305,7 +305,7 @@ export function CadastralMapPlate({
   const obstaclePolygons = projectedPolygons.filter((p) => p.role === "obstacle")
 
   return (
-    <div className={cn("relative w-full rounded-2xl border-2 border-black overflow-hidden bg-slate-950 shadow-md select-none group", aspectRatio, className)}>
+    <div className={cn("relative w-full rounded-2xl border-2 border-black overflow-hidden bg-white shadow-md select-none group", aspectRatio, className)}>
       
       {/* 1. SATELLITE TILE BACKGROUND LAYER (Seamless) */}
       <div className="absolute inset-0 z-0 pointer-events-none overflow-hidden opacity-95 transition-opacity duration-700">

@@ -399,7 +399,7 @@ export function EstateBookReport({
                     <p className="text-[10px] font-black uppercase tracking-widest text-gray-500 flex items-center gap-1.5">
                       <ImageIcon className="h-3.5 w-3.5 text-primary" /> Sector Satellite / Topographic Plate
                     </p>
-                    <div className="w-full max-w-[440px] mx-auto aspect-[4/3] border-2 border-black rounded-2xl overflow-hidden bg-slate-950 flex items-center justify-center">
+                    <div className="w-full max-w-[440px] mx-auto aspect-[4/3] border-2 border-black rounded-2xl overflow-hidden bg-white flex items-center justify-center">
                       <img src={holdingSnapshot} alt={`${holding.name} Map Plate`} className="w-full h-full object-contain" />
                     </div>
                   </div>
@@ -532,7 +532,7 @@ export function EstateBookReport({
                         <p className="text-[10px] font-black uppercase tracking-widest text-gray-500 flex items-center gap-1.5">
                           <ImageIcon className="h-3.5 w-3.5 text-primary" /> Stored Parcel Survey Capture
                         </p>
-                        <div className="w-full max-w-[380px] mx-auto aspect-[4/3] rounded-xl overflow-hidden border-2 border-black/15 bg-slate-950">
+                        <div className="w-full max-w-[380px] mx-auto aspect-[4/3] rounded-xl overflow-hidden border-2 border-black/15 bg-white">
                           <img src={parcel.imageUrl || parcel.fieldPhotoUrl} alt={`${parcel.title} Field Capture`} className="w-full h-full object-contain" />
                         </div>
                       </div>

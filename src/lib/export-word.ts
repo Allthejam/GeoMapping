@@ -163,7 +163,7 @@ async function renderCadastralPlateBytes(
   const ctx = canvas.getContext("2d")
   if (!ctx) return null
 
-  ctx.fillStyle = "#1e293b"
+  ctx.fillStyle = "#ffffff"
   ctx.fillRect(0, 0, W, H)
 
   const tileJobs: Array<Promise<void>> = []
@@ -527,7 +527,7 @@ function buildImagePlate(
       new TableRow({
         children: [
           new TableCell({
-            shading: { type: ShadingType.CLEAR, color: "auto", fill: DARK_BG },
+            shading: { type: ShadingType.CLEAR, color: "auto", fill: "FFFFFF" },
             margins: { top: 80, bottom: 80, left: 80, right: 80 },
             children: [
               new Paragraph({

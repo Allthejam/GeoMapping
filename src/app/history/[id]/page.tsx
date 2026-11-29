@@ -1427,7 +1427,7 @@ export default function MeasurementDetailPage() {
 
                          {(reportImage || item?.imageUrl) ? (
                            <div className="space-y-2.5">
-                             <div className="w-full aspect-[4/3] rounded-xl overflow-hidden border-2 border-black/10 bg-slate-950">
+                             <div className="w-full aspect-[4/3] rounded-xl overflow-hidden border-2 border-black/10 bg-white">
                                <img
                                  src={reportImage || item.imageUrl}
                                  alt={`${item.title} Saved Cover`}

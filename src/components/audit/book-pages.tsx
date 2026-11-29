@@ -495,8 +495,8 @@ export function getEstateBookPages({
           {/* Cadastral Map Plate */}
           <div className="flex justify-center">
             {holdingMapSnapshots[holding.name] ? (
-              <div className="w-full max-w-[360px] aspect-[4/3] overflow-hidden rounded-xl border-2 border-black bg-muted">
-                <img src={holdingMapSnapshots[holding.name]} alt={holding.name} className="w-full h-full object-contain bg-slate-950" />
+              <div className="w-full max-w-[360px] aspect-[4/3] overflow-hidden rounded-xl border-2 border-black bg-white">
+                <img src={holdingMapSnapshots[holding.name]} alt={holding.name} className="w-full h-full object-contain bg-white" />
               </div>
             ) : (
               <CadastralMapPlate 
@@ -744,7 +744,7 @@ export function getEstateBookPages({
 
             {/* Individual Parcel Stored Snapshot or Dedicated Parcel Map Plate */}
             {parcel.imageUrl || parcel.fieldPhotoUrl ? (
-              <div className="w-full max-w-[280px] mx-auto aspect-[4/3] rounded-xl overflow-hidden border-2 border-black/15 bg-slate-950">
+              <div className="w-full max-w-[280px] mx-auto aspect-[4/3] rounded-xl overflow-hidden border-2 border-black/15 bg-white">
                 <img
                   src={parcel.imageUrl || parcel.fieldPhotoUrl}
                   alt={parcel.title || "Parcel Survey Snapshot"}
