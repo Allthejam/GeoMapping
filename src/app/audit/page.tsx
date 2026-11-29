@@ -33,7 +33,8 @@ import {
   Globe,
   Layers,
   ImageIcon,
-  Maximize2
+  Maximize2,
+  FileDown
 } from "lucide-react"
 import { Card, CardContent, CardHeader, CardTitle, CardDescription } from "@/components/ui/card"
 import { Checkbox } from "@/components/ui/checkbox"
@@ -52,6 +53,7 @@ import { EstateBookReport } from "@/components/audit/EstateBookReport"
 import { FlipBookViewer } from "@/components/audit/FlipBookViewer"
 import { getEstateBookPages } from "@/components/audit/book-pages"
 import { FlipbookHelpDialog } from "@/components/audit/FlipbookHelpDialog"
+import { exportReportToWord } from "@/lib/export-word"
 import { cn } from "@/lib/utils"
 import { format } from "date-fns"
 import { toast } from "@/hooks/use-toast"
@@ -82,6 +84,7 @@ export default function EstateAuditPage() {
   const [professionalOverview, setProfessionalOverview] = useState("")
   const [isGenerating, setIsGenerating] = useState(false)
   const [isArchiving, setIsArchiving] = useState(false)
+  const [isExportingWord, setIsExportingWord] = useState(false)
 
   const userRef = useMemo(() => (db && user && user.uid !== 'demo-user-id' ? doc(db, "users", user.uid) : null), [db, user]);
   const { data: userProfile, loading: profileLoading } = useDoc(userRef);
@@ -526,6 +529,42 @@ export default function EstateAuditPage() {
               }
             }}>
               <Printer className="h-4 w-4" /> Print / Save PDF
+            </Button>
+
+            <Button
+              variant="outline"
+              className="rounded-xl font-black uppercase tracking-widest text-[10px] h-11 px-5 gap-2 border-primary/30 text-primary hover:bg-primary/5"
+              disabled={isExportingWord}
+              onClick={async () => {
+                setIsExportingWord(true);
+                try {
+                  await exportReportToWord({
+                    title: reportTitle || `Portfolio Audit - ${format(new Date(), 'MMM yyyy')}`,
+                    summary: estateSummary,
+                    overview: professionalOverview,
+                    unit: preferredUnit,
+                    usage: currentUsage,
+                    intent: managementIntent,
+                    userName: user?.displayName || "Authorized Agent",
+                    userEmail: user?.email || "",
+                  });
+                  toast({
+                    title: "Word Document Ready",
+                    description: "Downloaded editable .docx report with your saved cover & field images.",
+                  });
+                } catch (e: any) {
+                  toast({
+                    variant: "destructive",
+                    title: "Word Export Failed",
+                    description: e?.message || "Could not generate .docx file.",
+                  });
+                } finally {
+                  setIsExportingWord(false);
+                }
+              }}
+            >
+              {isExportingWord ? <Loader2 className="h-4 w-4 animate-spin" /> : <FileDown className="h-4 w-4" />}
+              Word (.docx)
             </Button>
             
             <div className="h-8 w-px bg-muted mx-1 hidden sm:block" />

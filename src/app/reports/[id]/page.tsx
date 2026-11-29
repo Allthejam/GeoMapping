@@ -14,7 +14,8 @@ import {
   ShieldCheck, 
   Compass, 
   AlertTriangle,
-  RotateCcw
+  RotateCcw,
+  FileDown
 } from "lucide-react"
 import { useUser, useFirestore, useDoc, useCollection } from "@/firebase"
 import { doc, collection, query, orderBy, deleteDoc } from "firebase/firestore"
@@ -29,6 +30,7 @@ import { EstateBookReport } from "@/components/audit/EstateBookReport"
 import { FlipBookViewer } from "@/components/audit/FlipBookViewer"
 import { getEstateBookPages } from "@/components/audit/book-pages"
 import { FlipbookHelpDialog } from "@/components/audit/FlipbookHelpDialog"
+import { exportReportToWord } from "@/lib/export-word"
 import { cn } from "@/lib/utils"
 
 /**
@@ -47,6 +49,7 @@ export default function ArchivedReportDetailPage() {
 
   const [viewFormat, setViewFormat] = useState<'flipbook' | 'a4'>('flipbook')
   const [isDeleting, setIsDeleting] = useState(false)
+  const [isExportingWord, setIsExportingWord] = useState(false)
   const [isTimedOut, setIsTimedOut] = useState(false)
   const [demoReport, setDemoReport] = useState<any>(null)
   const [demoMeasurements, setDemoMeasurements] = useState<any[]>([])
@@ -409,6 +412,46 @@ export default function ArchivedReportDetailPage() {
               }}
             >
               <Printer className="h-4 w-4" /> Print / Save PDF
+            </Button>
+
+            <Button
+              variant="outline"
+              className="rounded-xl font-black uppercase tracking-widest text-[10px] h-10 px-4 gap-2 border-primary/30 text-primary hover:bg-primary/5"
+              disabled={isExportingWord}
+              onClick={async () => {
+                setIsExportingWord(true)
+                try {
+                  await exportReportToWord({
+                    title: activeReport.reportTitle,
+                    summary: estateSummary,
+                    overview: activeReport.professionalOverview,
+                    unit: preferredUnit,
+                    usage: activeReport.currentUsage,
+                    intent: activeReport.managementIntent,
+                    userName: user?.displayName || "Authorized Agent",
+                    userEmail: user?.email || "",
+                    holdingMapSnapshots:
+                      activeReport.mapSnapshotUrl && activeReport.siteName
+                        ? { [activeReport.siteName]: activeReport.mapSnapshotUrl }
+                        : {},
+                  })
+                  toast({
+                    title: "Word Document Ready",
+                    description: "Downloaded editable .docx report with your saved cover & field images.",
+                  })
+                } catch (e: any) {
+                  toast({
+                    variant: "destructive",
+                    title: "Word Export Failed",
+                    description: e?.message || "Could not generate .docx file.",
+                  })
+                } finally {
+                  setIsExportingWord(false)
+                }
+              }}
+            >
+              {isExportingWord ? <Loader2 className="h-4 w-4 animate-spin" /> : <FileDown className="h-4 w-4" />}
+              Word (.docx)
             </Button>
 
             <FlipbookHelpDialog />
