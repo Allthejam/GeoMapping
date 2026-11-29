@@ -1399,13 +1399,76 @@ export default function MeasurementDetailPage() {
                    </div>
                    <div className="lg:col-span-4 space-y-6">
                       <h3 className="text-xs font-black uppercase tracking-[0.2em] text-muted-foreground flex items-center gap-2"><ShieldCheck className="h-4 w-4 text-primary" /> Site Productivity</h3>
-                      <Card className="border-none shadow-2xl rounded-[2.5rem] bg-secondary text-secondary-foreground p-10 flex flex-col justify-between h-[300px] relative overflow-hidden">
-                         <div className="relative z-10 space-y-6">
+                      <Card className="border-none shadow-2xl rounded-[2.5rem] bg-secondary text-secondary-foreground p-10 flex flex-col justify-between h-[240px] relative overflow-hidden">
+                         <div className="relative z-10 space-y-5">
                             <p className="text-[11px] font-black uppercase tracking-widest text-primary-foreground/60">Net Functional Area</p>
                             <h4 className="text-5xl font-black font-headline tracking-tighter">{formatArea(Math.abs(visibleAudit.net), 'acres')}</h4>
                             <Progress value={visibleAudit.efficiency} className="h-1.5 bg-white/10" />
                          </div>
                          <TrendingUp className="absolute -right-6 -bottom-6 h-32 w-32 opacity-10" />
+                      </Card>
+
+                      {/* Saved Cover & Report Image Preview Thumbnail */}
+                      <Card className="border border-border/60 shadow-xl rounded-[2rem] bg-background p-5 space-y-3">
+                         <div className="flex items-center justify-between gap-2">
+                            <p className="text-[10px] font-black uppercase tracking-widest text-muted-foreground flex items-center gap-1.5">
+                               <ImageIcon className="h-3.5 w-3.5 text-primary" /> Cover &amp; Report Image
+                            </p>
+                            {(reportImage || item?.imageUrl) ? (
+                              <Badge className="bg-emerald-600/15 text-emerald-700 dark:text-emerald-300 border-emerald-600/30 text-[8px] font-black uppercase gap-1 px-2 py-0.5">
+                                <CheckCircle2 className="h-2.5 w-2.5" /> Ready to Print
+                              </Badge>
+                            ) : (
+                              <Badge variant="outline" className="text-[8px] font-black uppercase text-muted-foreground px-2 py-0.5">
+                                Not Set
+                              </Badge>
+                            )}
+                         </div>
+
+                         {(reportImage || item?.imageUrl) ? (
+                           <div className="space-y-2.5">
+                             <div className="w-full aspect-[4/3] rounded-xl overflow-hidden border-2 border-black/10 bg-slate-950">
+                               <img
+                                 src={reportImage || item.imageUrl}
+                                 alt={`${item.title} Saved Cover`}
+                                 className="w-full h-full object-contain"
+                               />
+                             </div>
+                             <Button
+                               variant="outline"
+                               size="sm"
+                               className="w-full rounded-xl h-9 text-[10px] font-black uppercase gap-1.5"
+                               onClick={() => {
+                                 window.scrollTo({ top: 0, behavior: "smooth" });
+                                 setIsCroppingCover(true);
+                                 setCropBox(null);
+                                 setCropStart(null);
+                               }}
+                               disabled={isSavingCover}
+                             >
+                               <Crop className="h-3.5 w-3.5" /> Re-Frame Cover Image
+                             </Button>
+                           </div>
+                         ) : (
+                           <div className="w-full aspect-[4/3] rounded-xl border-2 border-dashed border-muted-foreground/20 bg-muted/20 flex flex-col items-center justify-center p-4 text-center gap-2.5">
+                             <Camera className="h-6 w-6 text-muted-foreground/40" />
+                             <p className="text-[10px] font-bold text-muted-foreground">
+                               No custom cover captured yet.
+                             </p>
+                             <Button
+                               size="sm"
+                               className="rounded-xl h-8 text-[10px] font-black uppercase gap-1.5"
+                               onClick={() => {
+                                 window.scrollTo({ top: 0, behavior: "smooth" });
+                                 setIsCroppingCover(true);
+                                 setCropBox(null);
+                                 setCropStart(null);
+                               }}
+                             >
+                               <Crop className="h-3.5 w-3.5" /> Highlight Cover Area
+                             </Button>
+                           </div>
+                         )}
                       </Card>
                    </div>
                 </div>
