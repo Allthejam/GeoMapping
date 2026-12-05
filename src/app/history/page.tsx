@@ -44,7 +44,8 @@ import {
   CreditCard,
   FolderTree,
   Link as LinkIcon,
-  RotateCcw
+  RotateCcw,
+  Replace
 } from "lucide-react"
 import Image from "next/image"
 import { useFirestore, useUser, useCollection, useDoc } from "@/firebase"
@@ -54,6 +55,7 @@ import Link from "next/link"
 import { Checkbox } from "@/components/ui/checkbox"
 import { AreaEditDialog } from "@/components/history/AreaEditDialog"
 import { LinkAreasDialog } from "@/components/history/LinkAreasDialog"
+import { DatabaseFindReplaceDialog } from "@/components/history/DatabaseFindReplaceDialog"
 import {
   DropdownMenu,
   DropdownMenuContent,
@@ -101,6 +103,7 @@ export default function HistoryPage() {
   const [roleFilter, setRoleFilter] = useState<string>("all")
   const [typeFilter, setTypeFilter] = useState<string>("all")
   const [projectFilter, setProjectFilter] = useState<string>("all")
+  const [isFindReplaceOpen, setIsFindReplaceOpen] = useState(false)
 
   const userRef = useMemo(() => (db && user?.uid && user.uid !== 'demo-user-id' ? doc(db, "users", user.uid) : null), [db, user?.uid]);
   const { data: userProfile, loading: profileLoading } = useDoc(userRef);
@@ -316,10 +319,19 @@ export default function HistoryPage() {
             <h1 className="text-4xl font-black tracking-tight font-headline">Survey History</h1>
             <p className="text-muted-foreground font-medium">Professional land audits and site characterization logs.</p>
           </div>
-          <div className="flex items-center gap-2 bg-muted/30 p-1 rounded-2xl border w-fit">
-            <Button variant={viewMode === 'grid' ? "secondary" : "ghost"} size="icon" className="h-10 w-10 rounded-xl" onClick={() => setViewMode('grid')}><LayoutGrid className="h-4 w-4" /></Button>
-            <Button variant={viewMode === 'compact' ? "secondary" : "ghost"} size="icon" className="h-10 w-10 rounded-xl" onClick={() => setViewMode('compact')}><Grid3X3 className="h-4 w-4" /></Button>
-            <Button variant={viewMode === 'table' ? "secondary" : "ghost"} size="icon" className="h-10 w-10 rounded-xl" onClick={() => setViewMode('table')}><TableIcon className="h-4 w-4" /></Button>
+          <div className="flex items-center gap-3 flex-wrap">
+            <Button
+              variant="outline"
+              className="h-12 rounded-2xl font-black uppercase text-[10px] tracking-wider gap-2 px-4 border-primary/30 text-primary hover:bg-primary/5"
+              onClick={() => setIsFindReplaceOpen(true)}
+            >
+              <Replace className="h-4 w-4" /> Find &amp; Replace
+            </Button>
+            <div className="flex items-center gap-2 bg-muted/30 p-1 rounded-2xl border w-fit">
+              <Button variant={viewMode === 'grid' ? "secondary" : "ghost"} size="icon" className="h-10 w-10 rounded-xl" onClick={() => setViewMode('grid')}><LayoutGrid className="h-4 w-4" /></Button>
+              <Button variant={viewMode === 'compact' ? "secondary" : "ghost"} size="icon" className="h-10 w-10 rounded-xl" onClick={() => setViewMode('compact')}><Grid3X3 className="h-4 w-4" /></Button>
+              <Button variant={viewMode === 'table' ? "secondary" : "ghost"} size="icon" className="h-10 w-10 rounded-xl" onClick={() => setViewMode('table')}><TableIcon className="h-4 w-4" /></Button>
+            </div>
           </div>
         </div>
         <div className="grid grid-cols-1 lg:grid-cols-12 gap-4">
@@ -635,6 +647,20 @@ export default function HistoryPage() {
         existingFieldGroups={existingFieldGroups}
         onSuccess={() => {
           setSelectedItemIds([]);
+        }}
+      />
+
+      {/* GLOBAL DATABASE FIND & REPLACE MODAL */}
+      <DatabaseFindReplaceDialog
+        open={isFindReplaceOpen}
+        onOpenChange={setIsFindReplaceOpen}
+        db={db}
+        user={user}
+        onSuccess={() => {
+          if (user?.uid === 'demo-user-id') {
+            setLocalDemoData(JSON.parse(localStorage.getItem('geo_demo_measurements') || '[]'));
+          }
+          setProjectFilter("all");
         }}
       />
 
