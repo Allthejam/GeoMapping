@@ -34,7 +34,8 @@ import {
   Layers,
   ImageIcon,
   Maximize2,
-  FileDown
+  FileDown,
+  LayoutGrid
 } from "lucide-react"
 import { Card, CardContent, CardHeader, CardTitle, CardDescription } from "@/components/ui/card"
 import { Checkbox } from "@/components/ui/checkbox"
@@ -53,6 +54,7 @@ import { EstateBookReport } from "@/components/audit/EstateBookReport"
 import { FlipBookViewer } from "@/components/audit/FlipBookViewer"
 import { getEstateBookPages } from "@/components/audit/book-pages"
 import { FlipbookHelpDialog } from "@/components/audit/FlipbookHelpDialog"
+import { ReportPageOrganizer } from "@/components/audit/ReportPageOrganizer"
 import { exportReportToWord } from "@/lib/export-word"
 import { sortHoldingsNaturally } from "@/lib/parcel-sort"
 import { cn } from "@/lib/utils"
@@ -73,7 +75,9 @@ export default function EstateAuditPage() {
   
   const [selectedProjectNames, setSelectedProjectNames] = useState<string[]>([])
   const [showReportPreview, setShowReportPreview] = useState(false)
-  const [viewFormat, setViewFormat] = useState<'a4' | 'flipbook'>('flipbook')
+  const [viewFormat, setViewFormat] = useState<'a4' | 'flipbook' | 'edit'>('flipbook')
+  const [customOrderedHoldings, setCustomOrderedHoldings] = useState<any[] | null>(null)
+  const [hasCustomOrder, setHasCustomOrder] = useState(false)
   const [isCapturingMap, setIsCapturingMap] = useState(false)
   const [reportMapImage, setReportMapImage] = useState<string | null>(null)
   
@@ -137,18 +141,26 @@ export default function EstateAuditPage() {
     return projects.filter(p => selectedProjectNames.includes(p.name));
   }, [projects, selectedProjectNames]);
 
+  // Reset custom order if selected holdings change
+  useEffect(() => {
+    setCustomOrderedHoldings(null);
+    setHasCustomOrder(false);
+  }, [selectedProjectNames]);
+
+  const activeProjects = customOrderedHoldings || selectedProjects;
+
   const estateSummary = useMemo(() => {
-    const gross = selectedProjects.reduce((acc, p) => acc + p.gross, 0);
-    const working = selectedProjects.reduce((acc, p) => acc + p.working, 0);
-    const obstacle = selectedProjects.reduce((acc, p) => acc + p.obstacle, 0);
+    const gross = activeProjects.reduce((acc, p) => acc + p.gross, 0);
+    const working = activeProjects.reduce((acc, p) => acc + p.working, 0);
+    const obstacle = activeProjects.reduce((acc, p) => acc + p.obstacle, 0);
     
-    const net = selectedProjects.reduce((acc, p) => acc + p.net, 0);
+    const net = activeProjects.reduce((acc, p) => acc + p.net, 0);
     const baseline = gross > 0 ? gross : working;
     const efficiency = baseline > 0 ? (net / baseline) * 100 : 0;
-    const totalComponents = selectedProjects.reduce((acc, p) => acc + p.items.length, 0);
+    const totalComponents = activeProjects.reduce((acc, p) => acc + p.items.length, 0);
 
-    return { gross, working, obstacle, net, efficiency, count: selectedProjects.length, totalComponents, items: selectedProjects };
-  }, [selectedProjects]);
+    return { gross, working, obstacle, net, efficiency, count: activeProjects.length, totalComponents, items: activeProjects };
+  }, [activeProjects]);
 
   const handleGenerateOverview = async () => {
     if (selectedProjectNames.length === 0) return;
@@ -198,14 +210,15 @@ export default function EstateAuditPage() {
           totalComponents: estateSummary.totalComponents
         },
         projectNames: selectedProjectNames,
-        holdings: selectedProjects.map(p => ({
+        customOrder: hasCustomOrder,
+        holdings: activeProjects.map((p: any) => ({
           name: p.name,
           gross: p.gross,
           net: p.net,
           working: p.working,
           obstacle: p.obstacle,
           efficiency: p.efficiency,
-          items: p.items.map(i => ({
+          items: p.items.map((i: any) => ({
             id: i.id || "",
             title: i.title || "",
             siteName: i.siteName || p.name,
@@ -502,7 +515,7 @@ export default function EstateAuditPage() {
               <ArrowLeft className="h-4 w-4 mr-2" /> Back to Editor
             </Button>
             
-            {/* View Mode Toggle: Flipbook vs Standard A4 */}
+            {/* View Mode Toggle: Flipbook vs Standard A4 vs Edit Pages */}
             <div className="flex items-center bg-muted/60 p-1 rounded-xl border">
               <Button 
                 variant={viewFormat === 'flipbook' ? "default" : "ghost"} 
@@ -519,6 +532,14 @@ export default function EstateAuditPage() {
                 onClick={() => setViewFormat('a4')}
               >
                 <FileText className="h-3.5 w-3.5" /> A4 Print View
+              </Button>
+              <Button 
+                variant={viewFormat === 'edit' ? "default" : "ghost"} 
+                size="sm" 
+                className="h-9 rounded-lg font-black uppercase text-[10px] gap-1.5"
+                onClick={() => setViewFormat('edit')}
+              >
+                <LayoutGrid className="h-3.5 w-3.5" /> Edit Pages
               </Button>
             </div>
 
@@ -549,6 +570,7 @@ export default function EstateAuditPage() {
                     intent: managementIntent,
                     userName: user?.displayName || "Authorized Agent",
                     userEmail: user?.email || "",
+                    preserveOrder: hasCustomOrder,
                   });
                   toast({
                     title: "Word Document Ready",
@@ -579,7 +601,21 @@ export default function EstateAuditPage() {
           </div>
 
           {/* Conditional View Rendering */}
-          {viewFormat === 'flipbook' ? (
+          {viewFormat === 'edit' ? (
+            <ReportPageOrganizer
+              holdings={estateSummary.items}
+              unit={preferredUnit}
+              onSave={(reordered, isCustom) => {
+                setCustomOrderedHoldings(reordered);
+                setHasCustomOrder(isCustom);
+                toast({
+                  title: "Page Order Applied!",
+                  description: "Your page order is now active for A4 Print, 3D Flipbook, Word export, and Save to Vault.",
+                });
+                setViewFormat('a4');
+              }}
+            />
+          ) : viewFormat === 'flipbook' ? (
             <div className="w-full max-w-6xl animate-in zoom-in-95 duration-500">
               <FlipBookViewer>
                 {getEstateBookPages({
@@ -591,11 +627,12 @@ export default function EstateAuditPage() {
                   intent: managementIntent,
                   userName: user?.displayName || "Authorized Agent",
                   userEmail: user?.email || "",
+                  preserveOrder: hasCustomOrder,
                 })}
               </FlipBookViewer>
             </div>
           ) : (
-            <div className="w-full max-w-[210mm] mb-20 space-y-8 animate-in slide-in-from-top-10 duration-700">
+            <div className="w-full max-w-[210mm] mb-20 space-y-8 print:m-0 print:max-w-none print:space-y-0">
               <EstateBookReport 
                 title={reportTitle} 
                 summary={estateSummary} 
@@ -605,6 +642,7 @@ export default function EstateAuditPage() {
                 intent={managementIntent}
                 userName={user?.displayName || "Authorized Agent"}
                 userEmail={user?.email || ""}
+                preserveOrder={hasCustomOrder}
               />
             </div>
           )}

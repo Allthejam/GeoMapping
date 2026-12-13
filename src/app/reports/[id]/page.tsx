@@ -15,10 +15,11 @@ import {
   Compass, 
   AlertTriangle,
   RotateCcw,
-  FileDown
+  FileDown,
+  LayoutGrid
 } from "lucide-react"
 import { useUser, useFirestore, useDoc, useCollection } from "@/firebase"
-import { doc, collection, query, orderBy, deleteDoc } from "firebase/firestore"
+import { doc, collection, query, orderBy, deleteDoc, setDoc } from "firebase/firestore"
 import { Button } from "@/components/ui/button"
 import { Badge } from "@/components/ui/badge"
 import { Card, CardContent } from "@/components/ui/card"
@@ -30,6 +31,7 @@ import { EstateBookReport } from "@/components/audit/EstateBookReport"
 import { FlipBookViewer } from "@/components/audit/FlipBookViewer"
 import { getEstateBookPages } from "@/components/audit/book-pages"
 import { FlipbookHelpDialog } from "@/components/audit/FlipbookHelpDialog"
+import { ReportPageOrganizer } from "@/components/audit/ReportPageOrganizer"
 import { exportReportToWord } from "@/lib/export-word"
 import { sortHoldingsNaturally } from "@/lib/parcel-sort"
 import { cn } from "@/lib/utils"
@@ -48,9 +50,12 @@ export default function ArchivedReportDetailPage() {
   const { user, loading: authLoading } = useUser()
   const db = useFirestore()
 
-  const [viewFormat, setViewFormat] = useState<'flipbook' | 'a4'>('flipbook')
+  const [viewFormat, setViewFormat] = useState<'flipbook' | 'a4' | 'edit'>('flipbook')
   const [isDeleting, setIsDeleting] = useState(false)
   const [isExportingWord, setIsExportingWord] = useState(false)
+  const [isSavingOrder, setIsSavingOrder] = useState(false)
+  const [localOrderedHoldings, setLocalOrderedHoldings] = useState<any[] | null>(null)
+  const [localCustomOrder, setLocalCustomOrder] = useState<boolean | null>(null)
   const [isTimedOut, setIsTimedOut] = useState(false)
   const [demoReport, setDemoReport] = useState<any>(null)
   const [demoMeasurements, setDemoMeasurements] = useState<any[]>([])
@@ -243,7 +248,9 @@ export default function ArchivedReportDetailPage() {
       })
     }))
 
-    const finalItems = sortHoldingsNaturally<any>(hydratedItems)
+    const effectiveCustomOrder = localCustomOrder !== null ? localCustomOrder : Boolean(activeReport?.customOrder)
+    const sourceItems = localOrderedHoldings || hydratedItems
+    const finalItems = effectiveCustomOrder ? sourceItems : sortHoldingsNaturally<any>(sourceItems)
 
     const totalComps = finalItems.reduce((acc: number, h: any) => acc + (h.items?.length || 0), 0)
 
@@ -269,7 +276,58 @@ export default function ArchivedReportDetailPage() {
       totalComponents: activeReport.auditData.totalComponents || totalComps || matchingMeasurements.length || 1,
       items: finalItems
     }
-  }, [activeReport, matchingMeasurements, projectGroups, activeMeasurementsList])
+  }, [activeReport, matchingMeasurements, projectGroups, activeMeasurementsList, localOrderedHoldings, localCustomOrder])
+
+  const shouldPreserveOrder = localCustomOrder !== null ? localCustomOrder : Boolean(activeReport?.customOrder)
+
+  const handleSavePageOrder = async (reorderedHoldings: any[], isCustomOrder: boolean) => {
+    setIsSavingOrder(true)
+    try {
+      setLocalOrderedHoldings(reorderedHoldings)
+      setLocalCustomOrder(isCustomOrder)
+
+      if (user?.uid === 'demo-user-id') {
+        const local = JSON.parse(localStorage.getItem("geo_demo_reports") || "[]")
+        const idx = local.findIndex((r: any) => r.id === reportId)
+        if (idx >= 0) {
+          local[idx] = { ...local[idx], holdings: reorderedHoldings, customOrder: isCustomOrder, updatedAt: new Date().toISOString() }
+        } else if (activeReport) {
+          local.unshift({ ...activeReport, holdings: reorderedHoldings, customOrder: isCustomOrder, updatedAt: new Date().toISOString() })
+        }
+        localStorage.setItem("geo_demo_reports", JSON.stringify(local))
+      } else if (db && user && reportId) {
+        await setDoc(
+          doc(db, "users", user.uid, "siteReports", reportId),
+          {
+            ...(activeReport ? {
+              reportTitle: activeReport.reportTitle || "Estate Portfolio Audit",
+              siteName: activeReport.siteName || "General Holding",
+              auditData: activeReport.auditData || {},
+              projectNames: activeReport.projectNames || [],
+            } : {}),
+            holdings: reorderedHoldings,
+            customOrder: isCustomOrder,
+            updatedAt: new Date().toISOString(),
+          },
+          { merge: true }
+        )
+      }
+
+      toast({
+        title: "Page Order Saved!",
+        description: "Your custom page arrangement is now saved for PDF Print, 3D Flipbook, and Word exports.",
+      })
+      setViewFormat('a4')
+    } catch (e: any) {
+      toast({
+        variant: "destructive",
+        title: "Save Failed",
+        description: e?.message || "Could not save page order.",
+      })
+    } finally {
+      setIsSavingOrder(false)
+    }
+  }
 
   const handleDeleteReport = async () => {
     if (!reportId) return
@@ -382,8 +440,8 @@ export default function ArchivedReportDetailPage() {
             </div>
           </div>
 
-          <div className="flex items-center gap-2 shrink-0">
-            {/* View Mode Toggle: Flipbook vs Standard A4 */}
+          <div className="flex items-center gap-2 shrink-0 flex-wrap">
+            {/* View Mode Toggle: Flipbook vs Standard A4 vs Edit Pages */}
             <div className="flex items-center bg-muted/60 p-1 rounded-xl border">
               <Button 
                 variant={viewFormat === 'flipbook' ? "default" : "ghost"} 
@@ -400,6 +458,14 @@ export default function ArchivedReportDetailPage() {
                 onClick={() => setViewFormat('a4')}
               >
                 <FileText className="h-3.5 w-3.5" /> A4 Print View
+              </Button>
+              <Button 
+                variant={viewFormat === 'edit' ? "default" : "ghost"} 
+                size="sm" 
+                className="h-9 rounded-lg font-black uppercase text-[10px] gap-1.5"
+                onClick={() => setViewFormat('edit')}
+              >
+                <LayoutGrid className="h-3.5 w-3.5" /> Edit Pages
               </Button>
             </div>
 
@@ -437,6 +503,7 @@ export default function ArchivedReportDetailPage() {
                       activeReport.mapSnapshotUrl && activeReport.siteName
                         ? { [activeReport.siteName]: activeReport.mapSnapshotUrl }
                         : {},
+                    preserveOrder: shouldPreserveOrder,
                   })
                   toast({
                     title: "Word Document Ready",
@@ -476,7 +543,14 @@ export default function ArchivedReportDetailPage() {
 
       {/* Main View Area */}
       <main className="flex-1 p-4 md:p-8 flex flex-col items-center justify-start gap-8 overflow-auto print:block print:p-0 print:overflow-visible">
-        {viewFormat === 'flipbook' ? (
+        {viewFormat === 'edit' ? (
+          <ReportPageOrganizer
+            holdings={estateSummary.items}
+            unit={preferredUnit}
+            isSaving={isSavingOrder}
+            onSave={handleSavePageOrder}
+          />
+        ) : viewFormat === 'flipbook' ? (
           <div className="w-full max-w-6xl animate-in zoom-in-95 duration-500 py-4 print:hidden">
             <FlipBookViewer>
               {getEstateBookPages({
@@ -491,6 +565,7 @@ export default function ArchivedReportDetailPage() {
                 holdingMapSnapshots: activeReport.mapSnapshotUrl && activeReport.siteName
                   ? { [activeReport.siteName]: activeReport.mapSnapshotUrl }
                   : {},
+                preserveOrder: shouldPreserveOrder,
               })}
             </FlipBookViewer>
           </div>
@@ -505,6 +580,7 @@ export default function ArchivedReportDetailPage() {
               intent={activeReport.managementIntent}
               userName={user?.displayName || "Authorized Agent"}
               userEmail={user?.email || ""}
+              preserveOrder={shouldPreserveOrder}
               holdingMapSnapshots={
                 activeReport.mapSnapshotUrl && activeReport.siteName
                   ? { [activeReport.siteName]: activeReport.mapSnapshotUrl }

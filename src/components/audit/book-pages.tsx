@@ -82,15 +82,17 @@ export function getEstateBookPages({
   intent,
   userName = "Authorized Land Surveyor",
   userEmail = "",
-  holdingMapSnapshots = {}
+  holdingMapSnapshots = {},
+  preserveOrder = false
 }: EstateBookReportProps): React.ReactNode[] {
   const currentDate = format(new Date(), 'PPP');
   const auditCode = `AUDIT-${Math.random().toString(36).substring(2, 8).toUpperCase()}`;
-  const sortedSummary = {
-    ...summary,
-    items: sortHoldingsNaturally(summary.items || []),
-  };
-  summary = sortedSummary;
+  if (!preserveOrder) {
+    summary = {
+      ...summary,
+      items: sortHoldingsNaturally(summary.items || []),
+    };
+  }
 
   const pages: React.ReactNode[] = [];
 

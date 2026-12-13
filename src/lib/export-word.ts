@@ -624,13 +624,16 @@ export async function exportReportToWord({
   intent,
   userName = "Authorized Land Surveyor",
   holdingMapSnapshots = {},
+  preserveOrder = false,
 }: EstateBookReportProps): Promise<void> {
   const currentDate = format(new Date(), "PPP")
   const fileDate = format(new Date(), "yyyy-MM-dd")
   const auditCode = `AUDIT-${Math.random().toString(36).substring(2, 8).toUpperCase()}`
-  summary = {
-    ...summary,
-    items: sortHoldingsNaturally(summary.items || []),
+  if (!preserveOrder) {
+    summary = {
+      ...summary,
+      items: sortHoldingsNaturally(summary.items || []),
+    }
   }
   const safeFileName = (title || "GeoMapping_Report")
     .replace(/[^a-zA-Z0-9_\- ]/g, "")

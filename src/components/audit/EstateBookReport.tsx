@@ -51,6 +51,7 @@ export interface EstateBookReportProps {
   userName?: string;
   userEmail?: string;
   holdingMapSnapshots?: Record<string, string>; // Holding Name -> dataUrl/URL
+  preserveOrder?: boolean;
 }
 
 /**
@@ -67,14 +68,17 @@ export function EstateBookReport({
   intent,
   userName = "Authorized Land Surveyor",
   userEmail = "",
-  holdingMapSnapshots = {}
+  holdingMapSnapshots = {},
+  preserveOrder = false
 }: EstateBookReportProps) {
   const currentDate = format(new Date(), 'PPP');
   const auditCode = `AUDIT-${Math.random().toString(36).substring(2, 8).toUpperCase()}`;
-  summary = {
-    ...summary,
-    items: sortHoldingsNaturally(summary.items || []),
-  };
+  if (!preserveOrder) {
+    summary = {
+      ...summary,
+      items: sortHoldingsNaturally(summary.items || []),
+    };
+  }
 
   // Calculate total pages for footer indexing
   // 1: Cover
