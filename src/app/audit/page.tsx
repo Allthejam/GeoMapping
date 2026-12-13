@@ -54,6 +54,7 @@ import { FlipBookViewer } from "@/components/audit/FlipBookViewer"
 import { getEstateBookPages } from "@/components/audit/book-pages"
 import { FlipbookHelpDialog } from "@/components/audit/FlipbookHelpDialog"
 import { exportReportToWord } from "@/lib/export-word"
+import { sortHoldingsNaturally } from "@/lib/parcel-sort"
 import { cn } from "@/lib/utils"
 import { format } from "date-fns"
 import { toast } from "@/hooks/use-toast"
@@ -118,7 +119,7 @@ export default function EstateAuditPage() {
       groups[site].push(item)
     })
 
-    return Object.entries(groups).map(([name, items]) => {
+    const built = Object.entries(groups).map(([name, items]) => {
       const gross = items.filter(i => i.role === 'perimeter' && i.type === 'area').reduce((acc, i) => acc + i.value, 0);
       const working = items.filter(i => i.role === 'working' && i.type === 'area').reduce((acc, i) => acc + i.value, 0);
       const obstacle = items.filter(i => i.role === 'obstacle' && i.type === 'area').reduce((acc, i) => acc + i.value, 0);
@@ -128,7 +129,8 @@ export default function EstateAuditPage() {
       const efficiency = baseline > 0 ? (net / baseline) * 100 : 0;
 
       return { name, items, gross, working, obstacle, net, efficiency };
-    }).sort((a, b) => a.name.localeCompare(b.name));
+    });
+    return sortHoldingsNaturally(built);
   }, [rawData]);
 
   const selectedProjects = useMemo(() => {

@@ -22,6 +22,7 @@ import { Badge } from '@/components/ui/badge';
 import { formatArea, formatDistance, Coordinate } from '@/lib/measure-utils';
 import { cn } from '@/lib/utils';
 import { CadastralMapPlate } from './CadastralMapPlate';
+import { sortHoldingsNaturally } from '@/lib/parcel-sort';
 
 export interface EstateBookReportProps {
   title: string;
@@ -70,6 +71,10 @@ export function EstateBookReport({
 }: EstateBookReportProps) {
   const currentDate = format(new Date(), 'PPP');
   const auditCode = `AUDIT-${Math.random().toString(36).substring(2, 8).toUpperCase()}`;
+  summary = {
+    ...summary,
+    items: sortHoldingsNaturally(summary.items || []),
+  };
 
   // Calculate total pages for footer indexing
   // 1: Cover

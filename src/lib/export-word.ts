@@ -18,6 +18,7 @@ import {
 } from "docx"
 import { format } from "date-fns"
 import { formatArea, formatDistance } from "@/lib/measure-utils"
+import { sortHoldingsNaturally } from "@/lib/parcel-sort"
 import type { EstateBookReportProps } from "@/components/audit/EstateBookReport"
 
 const FONT = "Segoe UI"
@@ -627,6 +628,10 @@ export async function exportReportToWord({
   const currentDate = format(new Date(), "PPP")
   const fileDate = format(new Date(), "yyyy-MM-dd")
   const auditCode = `AUDIT-${Math.random().toString(36).substring(2, 8).toUpperCase()}`
+  summary = {
+    ...summary,
+    items: sortHoldingsNaturally(summary.items || []),
+  }
   const safeFileName = (title || "GeoMapping_Report")
     .replace(/[^a-zA-Z0-9_\- ]/g, "")
     .trim()

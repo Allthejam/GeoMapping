@@ -31,6 +31,7 @@ import { FlipBookViewer } from "@/components/audit/FlipBookViewer"
 import { getEstateBookPages } from "@/components/audit/book-pages"
 import { FlipbookHelpDialog } from "@/components/audit/FlipbookHelpDialog"
 import { exportReportToWord } from "@/lib/export-word"
+import { sortHoldingsNaturally } from "@/lib/parcel-sort"
 import { cn } from "@/lib/utils"
 
 /**
@@ -227,7 +228,7 @@ export default function ArchivedReportDetailPage() {
       if (m?.id) measMap.set(m.id, m)
     })
 
-    const finalItems = rawHoldings.map((h: any) => ({
+    const hydratedItems = rawHoldings.map((h: any) => ({
       ...h,
       items: (h.items || []).map((parcel: any) => {
         const live = parcel?.id ? measMap.get(parcel.id) : null
@@ -241,6 +242,8 @@ export default function ArchivedReportDetailPage() {
         }
       })
     }))
+
+    const finalItems = sortHoldingsNaturally<any>(hydratedItems)
 
     const totalComps = finalItems.reduce((acc: number, h: any) => acc + (h.items?.length || 0), 0)
 

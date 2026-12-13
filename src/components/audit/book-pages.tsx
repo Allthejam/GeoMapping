@@ -24,6 +24,7 @@ import { formatArea, formatDistance, Coordinate } from '@/lib/measure-utils';
 import { cn } from '@/lib/utils';
 import { EstateBookReportProps } from './EstateBookReport';
 import { CadastralMapPlate } from './CadastralMapPlate';
+import { sortHoldingsNaturally } from '@/lib/parcel-sort';
 
 /**
  * Splits longer text into natural paragraph/sentence-bounded pages so that
@@ -85,6 +86,11 @@ export function getEstateBookPages({
 }: EstateBookReportProps): React.ReactNode[] {
   const currentDate = format(new Date(), 'PPP');
   const auditCode = `AUDIT-${Math.random().toString(36).substring(2, 8).toUpperCase()}`;
+  const sortedSummary = {
+    ...summary,
+    items: sortHoldingsNaturally(summary.items || []),
+  };
+  summary = sortedSummary;
 
   const pages: React.ReactNode[] = [];
 
